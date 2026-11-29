@@ -25,7 +25,7 @@ export async function getSupabase() {
     let createClient = window.supabase?.createClient;
     if (!createClient) {
         try {
-            const module = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+            const module = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm');
             createClient = module.createClient;
         } catch (err) {
             console.error("No se pudo cargar la librería Supabase:", err);

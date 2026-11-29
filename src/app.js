@@ -1,5 +1,5 @@
 /**
- * Controlador Principal de la Aplicación (TrackGym App)
+ * Controlador Principal de la Aplicación (Ferro)
  * Orquestador de Autenticación, Datos Multi-usuario, UI y Eventos.
  */
 import { AuthService } from './services/auth.service.js';
@@ -22,8 +22,93 @@ const state = {
     restTimerInterval: null,
     restTimeRemaining: 0,
     editingSessionDate: null,
-    editingExerciseIndex: null
+    editingExerciseIndex: null,
+    dataLoaded: false,
+    loadingUserId: null
 };
+
+/** Fecha local de hoy en formato YYYY-MM-DD (toISOString usa UTC y en México adelanta un día por la noche). */
+function todayLocalISO() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function persistLocal() {
+    try {
+        localStorage.setItem('hypertrack_gymData', JSON.stringify(state.gymData));
+    } catch (e) {
+        console.warn("No se pudo guardar la caché local", e);
+    }
+}
+
+// Sesiones guardadas en el teléfono que no se pudieron subir (p. ej. sin señal en el gimnasio)
+const PENDING_KEY = 'hypertrack_pending_sync';
+function getPendingDates() {
+    try { return JSON.parse(localStorage.getItem(PENDING_KEY)) || []; } catch { return []; }
+}
+function setPendingDates(list) {
+    try {
+        if (list.length) localStorage.setItem(PENDING_KEY, JSON.stringify(list));
+        else localStorage.removeItem(PENDING_KEY);
+    } catch { /* almacenamiento no disponible */ }
+}
+
+/**
+ * Sube una sesión a la nube; si falla, la deja marcada para reintentar al volver a abrir la app.
+ * @param {object} session
+ */
+async function saveSessionToCloud(session) {
+    if (!state.currentUser) return true;
+    const ok = await syncCloud(() => WorkoutsService.saveSingleSession(session, state.currentUser.id));
+    const pending = getPendingDates().filter(d => d !== session.date);
+    if (!ok) pending.push(session.date);
+    setPendingDates(pending);
+    return ok;
+}
+
+/**
+ * Reincorpora las sesiones locales pendientes a los datos descargados y reintenta subirlas.
+ * @param {Array} remoteSessions
+ * @param {Array} localSessions
+ */
+async function mergePendingSessions(remoteSessions, localSessions) {
+    const pending = getPendingDates();
+    if (pending.length === 0) return remoteSessions;
+    const merged = [...remoteSessions];
+    const stillPending = [];
+    for (const date of pending) {
+        const local = (localSessions || []).find(s => s.date === date);
+        if (!local) continue;
+        const idx = merged.findIndex(s => s.date === date);
+        if (idx > -1) merged[idx] = local; else merged.push(local);
+        try {
+            await WorkoutsService.saveSingleSession(local, state.currentUser.id);
+        } catch {
+            stillPending.push(date);
+        }
+    }
+    setPendingDates(stillPending);
+    if (stillPending.length < pending.length) UI.showToast("Sesiones pendientes sincronizadas con tu cuenta", "success");
+    return merged;
+}
+
+/**
+ * Ejecuta una sincronización con la nube sin dejar promesas rechazadas sin manejar.
+ * @param {() => Promise<any>} fn
+ * @param {string} errorMsg
+ * @returns {Promise<boolean>} false solo si la sincronización falló (sin sesión no hay nada que sincronizar)
+ */
+async function syncCloud(fn, errorMsg = "Guardado localmente. Error al sincronizar en la nube.") {
+    if (!state.currentUser) return true;
+    try {
+        await fn();
+        return true;
+    } catch (err) {
+        console.error(errorMsg, err);
+        UI.showToast(errorMsg, "error");
+        return false;
+    }
+}
 
 // Cargar caché local inmediato para reactividad instantánea y offline
 try {
@@ -43,29 +128,18 @@ async function initAuth() {
     UI.toggleGlobalLoading(true);
 
     try {
-        // Escuchar cambios de estado en Supabase Auth
-        AuthService.onAuthStateChange(async (event, session) => {
-            console.log(`[Auth Event]: ${event}`);
-
-            if (session?.user) {
-                state.currentUser = session.user;
-                state.currentProfile = await AuthService.getUserProfile(session.user.id);
-                UI.renderAuthNavbar(state.currentUser, state.currentProfile);
-                closeAuthModal();
-                await loadUserData();
-            } else {
-                handleUserLoggedOut();
-            }
-            UI.toggleGlobalLoading(false);
+        // Escuchar cambios de estado en Supabase Auth.
+        // IMPORTANTE: supabase-js v2 mantiene un lock mientras ejecuta este callback;
+        // hacer await de otra llamada a Supabase aquí dentro bloquea la app (deadlock).
+        // Por eso el trabajo real se difiere fuera del callback con setTimeout.
+        await AuthService.onAuthStateChange((event, session) => {
+            setTimeout(() => handleAuthChange(event, session), 0);
         });
 
-        // Verificar sesión activa inicial
-        const user = await AuthService.getCurrentUser();
-        if (user) {
-            state.currentUser = user;
-            state.currentProfile = await AuthService.getUserProfile(user.id);
-            UI.renderAuthNavbar(state.currentUser, state.currentProfile);
-            await loadUserData();
+        // Verificar sesión activa inicial (lectura local: funciona también sin conexión)
+        const session = await AuthService.getCurrentSession();
+        if (session?.user) {
+            await handleSignedIn(session.user);
         } else {
             handleUserLoggedOut();
             openAuthModal();
@@ -78,6 +152,33 @@ async function initAuth() {
     }
 }
 
+async function handleAuthChange(event, session) {
+    if (event === 'SIGNED_OUT' || !session?.user) {
+        if (state.currentUser) handleUserLoggedOut();
+        return;
+    }
+    // TOKEN_REFRESHED y los SIGNED_IN repetidos (al volver a la pestaña) no deben recargar todo
+    if (state.currentUser?.id === session.user.id && state.dataLoaded) {
+        state.currentUser = session.user;
+        return;
+    }
+    await handleSignedIn(session.user);
+}
+
+async function handleSignedIn(user) {
+    if (state.loadingUserId === user.id) return; // Ya hay una carga en curso para este usuario
+    state.loadingUserId = user.id;
+    try {
+        state.currentUser = user;
+        state.currentProfile = await AuthService.getUserProfile(user.id);
+        UI.renderAuthNavbar(state.currentUser, state.currentProfile);
+        closeAuthModal();
+        await loadUserData();
+    } finally {
+        state.loadingUserId = null;
+    }
+}
+
 function handleUserLoggedOut() {
     state.currentUser = null;
     state.currentProfile = null;
@@ -87,11 +188,13 @@ function handleUserLoggedOut() {
     state.ghostSetsData = null;
     state.ghostMatchedExerciseName = null;
     state.ghostMatchedMuscle = null;
+    state.dataLoaded = false;
 
     // Purgar almacenamiento local para garantizar aislamiento total
     localStorage.removeItem('hypertrack_gymData');
     localStorage.removeItem('hypertrack_active_workout');
     localStorage.removeItem('hypertrack_cached_user');
+    localStorage.removeItem(PENDING_KEY);
 
     if (state.workoutTimerInterval) clearInterval(state.workoutTimerInterval);
     if (state.restTimerInterval) clearInterval(state.restTimerInterval);
@@ -110,15 +213,16 @@ async function loadUserData() {
             WorkoutsService.fetchRoutine(state.currentUser.id)
         ]);
 
-        state.gymData = sessions;
+        state.gymData = await mergePendingSessions(sessions, state.gymData);
         state.routineData = routine;
+        state.dataLoaded = true;
 
         // Guardar respaldo local aislado para el usuario
-        localStorage.setItem('hypertrack_gymData', JSON.stringify(state.gymData));
+        persistLocal();
 
         populateExerciseDatalist();
         refreshActiveView();
-        UI.showToast("☁️ Datos sincronizados con tu cuenta", "success");
+        UI.showToast("Datos sincronizados con tu cuenta", "success");
     } catch (error) {
         console.error("Error cargando datos de usuario:", error);
         UI.showToast("No se pudieron cargar tus datos de la nube", "error");
@@ -183,14 +287,6 @@ function clearAuthErrors() {
     const el2 = document.getElementById('signupErrorBox');
     if (el1) { el1.innerText = ''; el1.classList.add('hidden'); }
     if (el2) { el2.innerText = ''; el2.classList.add('hidden'); }
-}
-
-function fillAdminCredentials() {
-    const email = document.getElementById('loginEmail');
-    const pass = document.getElementById('loginPassword');
-    if (email) email.value = 'admin@trackgym.com';
-    if (pass) pass.value = 'TrackGym2026!';
-    UI.showToast("Credenciales de Administrador cargadas", "info");
 }
 
 async function handleLoginSubmit(e) {
@@ -339,13 +435,13 @@ function startWorkout() {
     const dateInput = document.getElementById('inputDate');
     state.activeWorkout = {
         startTime: Date.now(),
-        date: dateInput ? dateInput.value : new Date().toISOString().split('T')[0],
+        date: (dateInput && dateInput.value) || todayLocalISO(),
         exercises: []
     };
     localStorage.setItem('hypertrack_active_workout', JSON.stringify(state.activeWorkout));
     updateWorkoutPanelUI();
     startWorkoutTimerUI();
-    UI.showToast("⏱️ Entrenamiento iniciado", "info");
+    UI.showToast("Entrenamiento iniciado", "info");
 }
 
 function updateWorkoutPanelUI() {
@@ -394,7 +490,7 @@ function startRestTimer(seconds) {
             clearInterval(state.restTimerInterval);
             display?.classList.remove('text-accent');
             display?.classList.add('text-gray-500');
-            UI.showToast("🔔 ¡Tiempo de descanso terminado!", "info");
+            UI.showToast("¡Tiempo de descanso terminado!", "info");
         }
     }, 1000);
 }
@@ -433,10 +529,10 @@ function renderActiveWorkoutList() {
             <div class="flex justify-between items-center bg-card p-2.5 rounded-lg border border-gray-800 text-xs">
                 <div class="flex items-center gap-2">
                     <span class="text-primary font-bold">#${idx + 1}</span>
-                    <span class="font-semibold text-white">${sanitizeText(ex.name, 40)}</span>
+                    <span class="font-semibold text-white">${escapeHTML(sanitizeText(ex.name, 40))}</span>
                     <span class="text-gray-400">(${totalSets} ${totalSets === 1 ? 'serie' : 'series'})</span>
                 </div>
-                <button type="button" onclick="window.appHandler.removeActiveWorkoutExercise(${idx})" class="text-gray-500 hover:text-red-400 p-1">
+                <button type="button" onclick="window.appHandler.removeActiveWorkoutExercise(${idx})" class="text-gray-500 hover:text-danger p-1">
                     <i class="ph ph-trash text-sm"></i>
                 </button>
             </div>
@@ -485,16 +581,9 @@ async function finishWorkout() {
         state.gymData.push(session);
     }
 
-    // Persistir en Supabase
-    if (state.currentUser) {
-        try {
-            await WorkoutsService.saveSingleSession(session, state.currentUser.id);
-            localStorage.setItem('hypertrack_gymData', JSON.stringify(state.gymData));
-        } catch (err) {
-            console.error("Error guardando sesión en Supabase:", err);
-            UI.showToast("Guardado localmente. Error al sincronizar en la nube.", "error");
-        }
-    }
+    // Persistir localmente siempre y en Supabase si hay sesión
+    persistLocal();
+    const synced = await saveSessionToCloud(session);
 
     state.activeWorkout = null;
     localStorage.removeItem('hypertrack_active_workout');
@@ -507,7 +596,11 @@ async function finishWorkout() {
     if (list) list.innerHTML = '';
 
     switchTab('history');
-    UI.showToast("✅ ¡Entrenamiento guardado con éxito!", "success");
+    if (!state.currentUser) {
+        UI.showToast("Guardado solo en este dispositivo. Inicia sesión para respaldarlo.", "warning");
+    } else if (synced) {
+        UI.showToast("¡Entrenamiento guardado con éxito!", "success");
+    }
 }
 
 // ==============================================================================
@@ -523,19 +616,19 @@ function addSetRow() {
     div.innerHTML = `
         <div class="flex items-center gap-1.5 sm:gap-2 set-row main-set">
             <span class="text-gray-500 font-bold w-6 text-center set-number flex-shrink-0 text-xs sm:text-sm">#${rowCount}</span>
-            <div class="w-16 sm:w-20 flex-shrink-0">
-                <input type="number" placeholder="Reps" required min="1" class="w-full bg-dark border border-gray-700 rounded-lg p-2 text-white text-sm text-center focus:border-primary outline-none reps-input">
+            <div class="w-12 sm:w-20 flex-shrink-0">
+                <input type="number" inputmode="numeric" placeholder="Reps" required min="1" class="w-full bg-dark border border-gray-700 rounded-lg p-2 text-white text-sm text-center focus:border-primary outline-none reps-input">
             </div>
             <span class="text-gray-500 text-xs flex-shrink-0">x</span>
             <div class="flex-1 min-w-0 flex items-stretch">
-                <input type="number" step="0.1" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-gray-700 rounded-l-lg p-2 text-white text-sm focus:border-primary outline-none weight-input">
-                <select class="w-12 sm:w-14 flex-shrink-0 bg-gray-800 border border-gray-700 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold outline-none focus:border-primary text-center unit-select">
+                <input type="number" inputmode="decimal" step="0.1" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-gray-700 rounded-l-lg p-2 text-white text-sm focus:border-primary outline-none weight-input">
+                <select class="w-11 sm:w-14 flex-shrink-0 bg-gray-800 border border-gray-700 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold outline-none focus:border-primary text-center unit-select">
                     <option value="kg">kg</option>
                     <option value="lbs">lbs</option>
                 </select>
             </div>
-            <button type="button" onclick="window.appHandler.addDropSet(this)" class="text-gray-400 hover:text-accent p-1.5 flex-shrink-0" title="Añadir Drop Set"><i class="ph ph-arrow-bend-right-down text-lg"></i></button>
-            <button type="button" onclick="this.closest('.set-group').remove(); window.appHandler.recalcSets()" class="text-gray-500 hover:text-red-400 p-1.5 flex-shrink-0" title="Eliminar Serie"><i class="ph ph-trash text-lg"></i></button>
+            <button type="button" onclick="window.appHandler.addDropSet(this)" class="text-gray-400 hover:text-accent p-1 sm:p-1.5 flex-shrink-0" title="Añadir Drop Set"><i class="ph ph-arrow-bend-right-down text-lg"></i></button>
+            <button type="button" onclick="this.closest('.set-group').remove(); window.appHandler.recalcSets()" class="text-gray-500 hover:text-danger p-1 sm:p-1.5 flex-shrink-0" title="Eliminar Serie"><i class="ph ph-trash text-lg"></i></button>
         </div>
         <div class="drop-sets-container flex flex-col gap-2 mt-2 pl-4 border-l-2 border-accent/30 ml-3 hidden"></div>
     `;
@@ -551,18 +644,18 @@ function addDropSet(btn) {
     dropDiv.className = "flex items-center gap-1.5 sm:gap-2 set-row drop-set";
     dropDiv.innerHTML = `
         <span class="text-accent text-[10px] font-bold w-6 text-center flex-shrink-0">DS</span>
-        <div class="w-16 sm:w-20 flex-shrink-0">
-            <input type="number" placeholder="Reps" required min="1" class="w-full bg-dark border border-accent/50 rounded-lg p-2 text-white text-sm text-center focus:border-accent outline-none reps-input">
+        <div class="w-12 sm:w-20 flex-shrink-0">
+            <input type="number" inputmode="numeric" placeholder="Reps" required min="1" class="w-full bg-dark border border-accent/50 rounded-lg p-2 text-white text-sm text-center focus:border-accent outline-none reps-input">
         </div>
         <span class="text-gray-500 text-xs flex-shrink-0">x</span>
         <div class="flex-1 min-w-0 flex items-stretch">
-            <input type="number" step="0.1" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-accent/50 rounded-l-lg p-2 text-white text-sm border-r-0 focus:border-accent outline-none weight-input">
-            <select class="w-12 sm:w-14 flex-shrink-0 bg-gray-800 border border-accent/50 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold outline-none focus:border-accent text-center unit-select">
+            <input type="number" inputmode="decimal" step="0.1" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-accent/50 rounded-l-lg p-2 text-white text-sm border-r-0 focus:border-accent outline-none weight-input">
+            <select class="w-11 sm:w-14 flex-shrink-0 bg-gray-800 border border-accent/50 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold outline-none focus:border-accent text-center unit-select">
                 <option value="kg">kg</option>
                 <option value="lbs">lbs</option>
             </select>
         </div>
-        <button type="button" onclick="this.parentElement.remove()" class="text-gray-500 hover:text-red-400 p-1.5 flex-shrink-0"><i class="ph ph-x text-lg"></i></button>
+        <button type="button" onclick="this.parentElement.remove()" class="text-gray-500 hover:text-danger p-1 sm:p-1.5 flex-shrink-0"><i class="ph ph-x text-lg"></i></button>
     `;
     container.appendChild(dropDiv);
 }
@@ -797,7 +890,7 @@ function checkGhostData(name) {
     const matchBadgeEl = document.getElementById('ghostMatchBadge');
     if (matchBadgeEl) {
         if (isExact) {
-            matchBadgeEl.className = "text-[10px] bg-green-900/40 text-green-400 border border-green-700/50 px-2 py-0.5 rounded font-semibold";
+            matchBadgeEl.className = "text-[10px] bg-accent/15 text-accent border border-accent/40 px-2 py-0.5 rounded font-semibold";
             matchBadgeEl.innerText = "Exacto";
         } else {
             matchBadgeEl.className = "text-[10px] bg-accent/20 text-accent border border-accent/40 px-2 py-0.5 rounded font-semibold";
@@ -914,7 +1007,7 @@ function copyGhostSets() {
 
     recalcSets();
     const exName = state.ghostMatchedExerciseName || 'ejercicio';
-    UI.showToast(`📋 Cargas de "${exName}" precargadas`, "success");
+    UI.showToast(`Cargas de "${exName}" precargadas`, "success");
 }
 
 function handleAddSubmit(e) {
@@ -930,7 +1023,7 @@ function handleAddSubmit(e) {
     const note = sanitizeText(document.getElementById('inputNote')?.value, 500);
 
     const sets = [];
-    document.querySelectorAll('.set-group').forEach(group => {
+    document.querySelectorAll('#setsContainer .set-group').forEach(group => {
         const mainRow = group.querySelector('.main-set');
         if (mainRow) {
             const r = parseInt(mainRow.querySelector('.reps-input').value, 10);
@@ -1005,8 +1098,8 @@ function updateSuggestionsChips() {
 
     container.classList.remove('hidden');
     list.innerHTML = dayRoutine.map(ex => `
-        <button type="button" onclick="window.appHandler.loadSuggestion('${sanitizeText(ex.name, 40)}', '${sanitizeText(ex.muscle, 30)}')" class="bg-primary/20 hover:bg-primary/40 text-primary border border-primary/40 rounded-lg px-3 py-1.5 text-xs font-semibold flex items-center gap-1 transition-colors">
-            <i class="ph ph-plus"></i> ${sanitizeText(ex.name, 40)}
+        <button type="button" data-suggest-name="${escapeHTML(ex.name)}" data-suggest-muscle="${escapeHTML(ex.muscle)}" class="bg-primary/20 hover:bg-primary/40 text-primary border border-primary/40 rounded-lg px-3 py-1.5 text-xs font-semibold flex items-center gap-1 transition-colors">
+            <i class="ph ph-plus"></i> ${escapeHTML(sanitizeText(ex.name, 40))}
         </button>
     `).join('');
 }
@@ -1043,12 +1136,10 @@ function editDuration(date) {
             }
         }
 
-        if (state.currentUser) {
-            WorkoutsService.saveSingleSession(session, state.currentUser.id);
-        }
-        localStorage.setItem('hypertrack_gymData', JSON.stringify(state.gymData));
+        persistLocal();
         refreshActiveView();
-        UI.showToast("⏱️ Tiempo actualizado", "success");
+        saveSessionToCloud(session)
+            .then(ok => ok && UI.showToast("Tiempo actualizado", "success"));
     }
 }
 
@@ -1093,22 +1184,20 @@ async function saveEditDate() {
         state.gymData[oldIndex].date = newDate;
     }
 
-    if (state.currentUser) {
-        try {
-            await WorkoutsService.deleteSession(oldDate, state.currentUser.id);
-            const targetSession = state.gymData.find(s => s.date === newDate);
-            if (targetSession) {
-                await WorkoutsService.saveSingleSession(targetSession, state.currentUser.id);
-            }
-        } catch (err) {
-            console.error("Error actualizando fecha en Supabase:", err);
+    const ok = await syncCloud(async () => {
+        // Guardar primero la nueva fecha y luego borrar la anterior: si falla a mitad no se pierden datos
+        const targetSession = state.gymData.find(s => s.date === newDate);
+        if (targetSession) {
+            await WorkoutsService.saveSingleSession(targetSession, state.currentUser.id);
         }
-    }
+        setPendingDates(getPendingDates().filter(d => d !== oldDate));
+        await WorkoutsService.deleteSession(oldDate, state.currentUser.id);
+    }, "Error al actualizar la fecha en la nube");
 
-    localStorage.setItem('hypertrack_gymData', JSON.stringify(state.gymData));
+    persistLocal();
     closeEditDateModal();
     refreshActiveView();
-    UI.showToast("📅 Fecha actualizada", "success");
+    if (ok) UI.showToast("Fecha actualizada", "success");
 }
 
 function openEditExerciseModal(date, index) {
@@ -1124,26 +1213,31 @@ function openEditExerciseModal(date, index) {
 
     let setsHtml = '';
     let groupNum = 0;
+    const closeGroup = () => `</div>
+                    <button type="button" onclick="window.appHandler.addEditDropSet(this)" class="text-xs text-accent mt-1 ml-3 font-semibold"><i class="ph ph-plus"></i> Drop Set</button>
+                </div>`;
 
     ex.sets.forEach((s) => {
-        if (!s.isDropSet) {
+        // Un drop set sin serie principal previa se trata como serie principal para no perderlo
+        if (!s.isDropSet || groupNum === 0) {
+            if (groupNum > 0) setsHtml += closeGroup();
             groupNum++;
             setsHtml += `
                 <div class="set-group mb-2 border-b border-gray-800/50 pb-2">
                     <div class="flex items-center gap-1.5 sm:gap-2 mb-2 edit-set-row main-set">
                         <span class="text-gray-500 font-bold w-6 text-center edit-set-number flex-shrink-0 text-xs sm:text-sm">#${groupNum}</span>
-                        <div class="w-16 sm:w-20 flex-shrink-0">
-                            <input type="number" value="${s.reps}" placeholder="Reps" required min="1" class="w-full bg-dark border border-gray-700 rounded-lg p-2 text-white text-sm text-center edit-reps outline-none focus:border-primary">
+                        <div class="w-12 sm:w-20 flex-shrink-0">
+                            <input type="number" inputmode="numeric" value="${s.reps}" placeholder="Reps" required min="1" class="w-full bg-dark border border-gray-700 rounded-lg p-2 text-white text-sm text-center edit-reps outline-none focus:border-primary">
                         </div>
                         <span class="text-gray-500 text-xs flex-shrink-0">x</span>
                         <div class="flex-1 min-w-0 flex items-stretch">
-                            <input type="number" step="0.1" value="${s.weight}" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-gray-700 rounded-l-lg p-2 text-white text-sm border-r-0 edit-weight outline-none focus:border-primary">
-                            <select class="w-12 sm:w-14 flex-shrink-0 bg-gray-800 border border-gray-700 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold edit-unit outline-none focus:border-primary text-center">
+                            <input type="number" inputmode="decimal" step="0.1" value="${s.weight}" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-gray-700 rounded-l-lg p-2 text-white text-sm border-r-0 edit-weight outline-none focus:border-primary">
+                            <select class="w-11 sm:w-14 flex-shrink-0 bg-gray-800 border border-gray-700 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold edit-unit outline-none focus:border-primary text-center">
                                 <option value="kg" ${s.unit === 'kg' ? 'selected' : ''}>kg</option>
                                 <option value="lbs" ${s.unit === 'lbs' ? 'selected' : ''}>lbs</option>
                             </select>
                         </div>
-                        <button type="button" onclick="this.closest('.set-group').remove()" class="text-gray-500 hover:text-red-400 p-1.5 flex-shrink-0"><i class="ph ph-trash text-lg"></i></button>
+                        <button type="button" onclick="this.closest('.set-group').remove()" class="text-gray-500 hover:text-danger p-1 sm:p-1.5 flex-shrink-0"><i class="ph ph-trash text-lg"></i></button>
                     </div>
                     <div class="drop-sets-container flex flex-col gap-2 pl-4 border-l-2 border-accent/30 ml-3">
             `;
@@ -1151,39 +1245,39 @@ function openEditExerciseModal(date, index) {
             setsHtml += `
                 <div class="flex items-center gap-1.5 sm:gap-2 edit-set-row drop-set mb-2">
                     <span class="text-accent text-[10px] font-bold w-6 text-center flex-shrink-0">DS</span>
-                    <div class="w-16 sm:w-20 flex-shrink-0">
-                        <input type="number" value="${s.reps}" placeholder="Reps" required min="1" class="w-full bg-dark border border-accent/50 rounded-lg p-2 text-white text-sm text-center edit-reps outline-none focus:border-accent">
+                    <div class="w-12 sm:w-20 flex-shrink-0">
+                        <input type="number" inputmode="numeric" value="${s.reps}" placeholder="Reps" required min="1" class="w-full bg-dark border border-accent/50 rounded-lg p-2 text-white text-sm text-center edit-reps outline-none focus:border-accent">
                     </div>
                     <span class="text-gray-500 text-xs flex-shrink-0">x</span>
                     <div class="flex-1 min-w-0 flex items-stretch">
-                        <input type="number" step="0.1" value="${s.weight}" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-accent/50 rounded-l-lg p-2 text-white text-sm border-r-0 edit-weight outline-none focus:border-accent">
-                        <select class="w-12 sm:w-14 flex-shrink-0 bg-gray-800 border border-accent/50 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold edit-unit outline-none focus:border-accent text-center">
+                        <input type="number" inputmode="decimal" step="0.1" value="${s.weight}" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-accent/50 rounded-l-lg p-2 text-white text-sm border-r-0 edit-weight outline-none focus:border-accent">
+                        <select class="w-11 sm:w-14 flex-shrink-0 bg-gray-800 border border-accent/50 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold edit-unit outline-none focus:border-accent text-center">
                             <option value="kg" ${s.unit === 'kg' ? 'selected' : ''}>kg</option>
                             <option value="lbs" ${s.unit === 'lbs' ? 'selected' : ''}>lbs</option>
                         </select>
                     </div>
-                    <button type="button" onclick="this.parentElement.remove()" class="text-gray-500 hover:text-red-400 p-1.5 flex-shrink-0"><i class="ph ph-x text-lg"></i></button>
+                    <button type="button" onclick="this.parentElement.remove()" class="text-gray-500 hover:text-danger p-1 sm:p-1.5 flex-shrink-0"><i class="ph ph-x text-lg"></i></button>
                 </div>
             `;
         }
     });
 
-    if (groupNum > 0) setsHtml += `</div></div>`;
+    if (groupNum > 0) setsHtml += closeGroup();
 
     content.innerHTML = `
         <div class="space-y-4">
             <div>
                 <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Nombre del Ejercicio</label>
-                <input type="text" id="editExerciseName" value="${sanitizeText(ex.name, 100)}" class="w-full bg-dark border border-gray-700 rounded-lg p-3 text-white focus:border-primary outline-none">
+                <input type="text" id="editExerciseName" value="${escapeHTML(ex.name)}" class="w-full bg-dark border border-gray-700 rounded-lg p-3 text-white focus:border-primary outline-none">
             </div>
             <div>
                 <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Notas</label>
-                <textarea id="editNote" rows="2" class="w-full bg-dark border border-gray-700 rounded-lg p-3 text-white focus:border-primary outline-none resize-none">${sanitizeText(ex.note || '', 500)}</textarea>
+                <textarea id="editNote" rows="2" class="w-full bg-dark border border-gray-700 rounded-lg p-3 text-white focus:border-primary outline-none resize-none">${escapeHTML(ex.note || '')}</textarea>
             </div>
             <div>
                 <div class="flex justify-between items-center mb-2">
                     <label class="text-xs font-bold text-gray-400 uppercase tracking-wider">Series y Drop Sets</label>
-                    <button type="button" onclick="window.appHandler.addEditSetRow()" class="text-xs text-primary hover:text-blue-400 font-semibold"><i class="ph ph-plus"></i> Serie</button>
+                    <button type="button" onclick="window.appHandler.addEditSetRow()" class="text-xs text-primary hover:text-primary-300 font-semibold"><i class="ph ph-plus"></i> Serie</button>
                 </div>
                 <div id="editSetsContainer" class="space-y-2 max-h-60 overflow-y-auto pr-1">
                     ${setsHtml}
@@ -1208,18 +1302,18 @@ function addEditSetRow() {
     div.innerHTML = `
         <div class="flex items-center gap-1.5 sm:gap-2 mb-2 edit-set-row main-set">
             <span class="text-gray-500 font-bold w-6 text-center edit-set-number flex-shrink-0 text-xs sm:text-sm">#${rowCount}</span>
-            <div class="w-16 sm:w-20 flex-shrink-0">
-                <input type="number" placeholder="Reps" required min="1" class="w-full bg-dark border border-gray-700 rounded-lg p-2 text-white text-sm text-center edit-reps outline-none focus:border-primary">
+            <div class="w-12 sm:w-20 flex-shrink-0">
+                <input type="number" inputmode="numeric" placeholder="Reps" required min="1" class="w-full bg-dark border border-gray-700 rounded-lg p-2 text-white text-sm text-center edit-reps outline-none focus:border-primary">
             </div>
             <span class="text-gray-500 text-xs flex-shrink-0">x</span>
             <div class="flex-1 min-w-0 flex items-stretch">
-                <input type="number" step="0.1" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-gray-700 rounded-l-lg p-2 text-white text-sm border-r-0 edit-weight outline-none focus:border-primary">
-                <select class="w-12 sm:w-14 flex-shrink-0 bg-gray-800 border border-gray-700 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold edit-unit outline-none focus:border-primary text-center">
+                <input type="number" inputmode="decimal" step="0.1" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-gray-700 rounded-l-lg p-2 text-white text-sm border-r-0 edit-weight outline-none focus:border-primary">
+                <select class="w-11 sm:w-14 flex-shrink-0 bg-gray-800 border border-gray-700 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold edit-unit outline-none focus:border-primary text-center">
                     <option value="kg">kg</option>
                     <option value="lbs">lbs</option>
                 </select>
             </div>
-            <button type="button" onclick="this.closest('.set-group').remove()" class="text-gray-500 hover:text-red-400 p-1.5 flex-shrink-0"><i class="ph ph-trash text-lg"></i></button>
+            <button type="button" onclick="this.closest('.set-group').remove()" class="text-gray-500 hover:text-danger p-1 sm:p-1.5 flex-shrink-0"><i class="ph ph-trash text-lg"></i></button>
         </div>
         <div class="drop-sets-container flex flex-col gap-2 pl-4 border-l-2 border-accent/30 ml-3 hidden"></div>
         <button type="button" onclick="window.appHandler.addEditDropSet(this)" class="text-xs text-accent mt-1 ml-3 font-semibold"><i class="ph ph-plus"></i> Drop Set</button>
@@ -1234,18 +1328,18 @@ function addEditDropSet(btn) {
     dropDiv.className = "flex items-center gap-1.5 sm:gap-2 edit-set-row drop-set mb-2";
     dropDiv.innerHTML = `
         <span class="text-accent text-[10px] font-bold w-6 text-center flex-shrink-0">DS</span>
-        <div class="w-16 sm:w-20 flex-shrink-0">
-            <input type="number" placeholder="Reps" required min="1" class="w-full bg-dark border border-accent/50 rounded-lg p-2 text-white text-sm text-center edit-reps outline-none focus:border-accent">
+        <div class="w-12 sm:w-20 flex-shrink-0">
+            <input type="number" inputmode="numeric" placeholder="Reps" required min="1" class="w-full bg-dark border border-accent/50 rounded-lg p-2 text-white text-sm text-center edit-reps outline-none focus:border-accent">
         </div>
         <span class="text-gray-500 text-xs flex-shrink-0">x</span>
         <div class="flex-1 min-w-0 flex items-stretch">
-            <input type="number" step="0.1" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-accent/50 rounded-l-lg p-2 text-white text-sm border-r-0 edit-weight outline-none focus:border-accent">
-            <select class="w-12 sm:w-14 flex-shrink-0 bg-gray-800 border border-accent/50 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold edit-unit outline-none focus:border-accent text-center">
+            <input type="number" inputmode="decimal" step="0.1" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-accent/50 rounded-l-lg p-2 text-white text-sm border-r-0 edit-weight outline-none focus:border-accent">
+            <select class="w-11 sm:w-14 flex-shrink-0 bg-gray-800 border border-accent/50 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold edit-unit outline-none focus:border-accent text-center">
                 <option value="kg">kg</option>
                 <option value="lbs">lbs</option>
             </select>
         </div>
-        <button type="button" onclick="this.parentElement.remove()" class="text-gray-500 hover:text-red-400 p-1.5 flex-shrink-0"><i class="ph ph-x text-lg"></i></button>
+        <button type="button" onclick="this.parentElement.remove()" class="text-gray-500 hover:text-danger p-1 sm:p-1.5 flex-shrink-0"><i class="ph ph-x text-lg"></i></button>
     `;
     container.appendChild(dropDiv);
 }
@@ -1285,14 +1379,12 @@ async function saveEditExercise() {
     ex.note = sanitizeText(noteInput?.value || '', 500);
     ex.sets = newSets;
 
-    if (state.currentUser) {
-        await WorkoutsService.saveSingleSession(session, state.currentUser.id);
-    }
+    const ok = await saveSessionToCloud(session);
 
-    localStorage.setItem('hypertrack_gymData', JSON.stringify(state.gymData));
+    persistLocal();
     closeEditExerciseModal();
     refreshActiveView();
-    UI.showToast("✏️ Registro actualizado", "success");
+    if (ok) UI.showToast("Registro actualizado", "success");
 }
 
 async function deleteExercise(date, index) {
@@ -1304,20 +1396,17 @@ async function deleteExercise(date, index) {
     const session = state.gymData[sessionIndex];
     session.exercises.splice(index, 1);
 
+    let ok;
     if (session.exercises.length === 0) {
         state.gymData.splice(sessionIndex, 1);
-        if (state.currentUser) {
-            await WorkoutsService.deleteSession(date, state.currentUser.id);
-        }
+        ok = await syncCloud(() => WorkoutsService.deleteSession(date, state.currentUser.id));
     } else {
-        if (state.currentUser) {
-            await WorkoutsService.saveSingleSession(session, state.currentUser.id);
-        }
+        ok = await saveSessionToCloud(session);
     }
 
-    localStorage.setItem('hypertrack_gymData', JSON.stringify(state.gymData));
+    persistLocal();
     refreshActiveView();
-    UI.showToast("🗑️ Ejercicio eliminado", "info");
+    if (ok) UI.showToast("Ejercicio eliminado", "info");
 }
 
 async function deleteSession(date) {
@@ -1327,13 +1416,11 @@ async function deleteSession(date) {
     if (sessionIndex === -1) return;
 
     state.gymData.splice(sessionIndex, 1);
-    if (state.currentUser) {
-        await WorkoutsService.deleteSession(date, state.currentUser.id);
-    }
+    const ok = await syncCloud(() => WorkoutsService.deleteSession(date, state.currentUser.id));
 
-    localStorage.setItem('hypertrack_gymData', JSON.stringify(state.gymData));
+    persistLocal();
     refreshActiveView();
-    UI.showToast("🗑️ Sesión eliminada", "info");
+    if (ok) UI.showToast("Sesión eliminada", "info");
 }
 
 // ==============================================================================
@@ -1356,14 +1443,12 @@ async function handleAddRoutine(e) {
         name
     });
 
-    if (state.currentUser) {
-        await WorkoutsService.saveRoutine(state.routineData, state.currentUser.id);
-    }
+    const ok = await syncCloud(() => WorkoutsService.saveRoutine(state.routineData, state.currentUser.id), "Error al guardar la rutina en la nube");
 
     document.getElementById('routineName').value = '';
     populateExerciseDatalist();
     UI.renderRoutine(state.routineData);
-    UI.showToast("Plan de rutina actualizado", "success");
+    if (ok) UI.showToast("Plan de rutina actualizado", "success");
 }
 
 async function archiveRoutineExercise(id) {
@@ -1374,11 +1459,9 @@ async function archiveRoutineExercise(id) {
     if (!state.routineData.archived) state.routineData.archived = [];
     state.routineData.archived.push(item);
 
-    if (state.currentUser) {
-        await WorkoutsService.saveRoutine(state.routineData, state.currentUser.id);
-    }
+    const ok = await syncCloud(() => WorkoutsService.saveRoutine(state.routineData, state.currentUser.id), "Error al guardar la rutina en la nube");
     UI.renderRoutine(state.routineData);
-    UI.showToast("Ejercicio archivado", "info");
+    if (ok) UI.showToast("Ejercicio archivado", "info");
 }
 
 async function restoreRoutineExercise(id) {
@@ -1389,11 +1472,9 @@ async function restoreRoutineExercise(id) {
     if (!state.routineData.active) state.routineData.active = [];
     state.routineData.active.push(item);
 
-    if (state.currentUser) {
-        await WorkoutsService.saveRoutine(state.routineData, state.currentUser.id);
-    }
+    const ok = await syncCloud(() => WorkoutsService.saveRoutine(state.routineData, state.currentUser.id), "Error al guardar la rutina en la nube");
     UI.renderRoutine(state.routineData);
-    UI.showToast("Ejercicio restaurado a tu plan", "success");
+    if (ok) UI.showToast("Ejercicio restaurado a tu plan", "success");
 }
 
 async function deleteArchivedRoutineExercise(id) {
@@ -1402,11 +1483,9 @@ async function deleteArchivedRoutineExercise(id) {
     if (idx === -1) return;
 
     state.routineData.archived.splice(idx, 1);
-    if (state.currentUser) {
-        await WorkoutsService.saveRoutine(state.routineData, state.currentUser.id);
-    }
+    const ok = await syncCloud(() => WorkoutsService.saveRoutine(state.routineData, state.currentUser.id), "Error al guardar la rutina en la nube");
     UI.renderRoutine(state.routineData);
-    UI.showToast("Ejercicio eliminado", "info");
+    if (ok) UI.showToast("Ejercicio eliminado", "info");
 }
 
 function openEditRoutineModal(id) {
@@ -1436,17 +1515,20 @@ async function saveEditRoutine() {
     const item = (state.routineData.active || []).find(e => e.id === id);
     if (!item) return;
 
+    const newName = sanitizeText(document.getElementById('editRoutineName')?.value, 100);
+    if (!newName) {
+        UI.showToast("El ejercicio necesita un nombre", "warning");
+        return;
+    }
     item.day = document.getElementById('editRoutineDay')?.value;
     item.muscle = document.getElementById('editRoutineMuscle')?.value;
-    item.name = sanitizeText(document.getElementById('editRoutineName')?.value, 100);
+    item.name = newName;
 
-    if (state.currentUser) {
-        await WorkoutsService.saveRoutine(state.routineData, state.currentUser.id);
-    }
+    const ok = await syncCloud(() => WorkoutsService.saveRoutine(state.routineData, state.currentUser.id), "Error al guardar la rutina en la nube");
 
     closeEditRoutineModal();
     UI.renderRoutine(state.routineData);
-    UI.showToast("Rutina actualizada", "success");
+    if (ok) UI.showToast("Rutina actualizada", "success");
 }
 
 function toggleRoutineView(view) {
@@ -1493,9 +1575,9 @@ async function handleImportExcel(event) {
             state.currentUser.id
         );
 
+        await WorkoutsService.saveBatchSessions(mergedSessions, state.currentUser.id);
         state.gymData = mergedSessions;
-        await WorkoutsService.saveBatchSessions(state.gymData, state.currentUser.id);
-        localStorage.setItem('hypertrack_gymData', JSON.stringify(state.gymData));
+        persistLocal();
 
         populateExerciseDatalist();
         refreshActiveView();
@@ -1524,15 +1606,15 @@ async function handleDeleteAllUserRecords() {
         return;
     }
 
-    if (!confirm("⚠️ ¿Estás seguro? Esta acción borrará TODOS tus registros de la nube y localmente. Se recomienda descargar un respaldo primero.")) return;
-    if (!confirm("🔴 Última confirmación: ¿Realmente quieres borrar todo tu historial?")) return;
+    if (!confirm("¿Estás seguro? Esta acción borrará TODOS tus registros de la nube y localmente. Se recomienda descargar un respaldo primero.")) return;
+    if (!confirm("Última confirmación: ¿Realmente quieres borrar todo tu historial?")) return;
 
     try {
         await WorkoutsService.deleteAllUserSessions(state.currentUser.id);
         state.gymData = [];
         localStorage.removeItem('hypertrack_gymData');
         refreshActiveView();
-        UI.showToast("🗑️ Todos tus registros han sido eliminados", "info");
+        UI.showToast("Todos tus registros han sido eliminados", "info");
     } catch (err) {
         console.error("Error eliminando registros:", err);
         UI.showToast("Error al eliminar registros en la nube", "error");
@@ -1548,7 +1630,6 @@ window.appHandler = {
     openAuthModal,
     closeAuthModal,
     switchAuthTab,
-    fillAdminCredentials,
     handleSignOut,
     startWorkout,
     finishWorkout,
@@ -1619,7 +1700,27 @@ window.saveEditRoutine = saveEditRoutine;
 document.addEventListener('DOMContentLoaded', () => {
     // Inicializar fecha de hoy
     const inputDate = document.getElementById('inputDate');
-    if (inputDate) inputDate.valueAsDate = new Date();
+    if (inputDate) {
+        inputDate.value = todayLocalISO();
+        inputDate.addEventListener('change', () => {
+            updateSuggestionsChips();
+            if (state.activeWorkout && inputDate.value) {
+                state.activeWorkout.date = inputDate.value;
+                localStorage.setItem('hypertrack_active_workout', JSON.stringify(state.activeWorkout));
+            }
+        });
+    }
+
+    // Chips de rutina sugerida (delegación: evita inyectar nombres en atributos onclick)
+    document.getElementById('suggestionsList')?.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-suggest-name]');
+        if (chip) loadSuggestion(chip.dataset.suggestName, chip.dataset.suggestMuscle);
+    });
+
+    // Selector de ejercicio de la gráfica de 1RM
+    document.getElementById('chartExerciseSelect')?.addEventListener('change', () => {
+        UI.renderProgressChart(state.gymData);
+    });
 
     // Event listeners de formularios
     document.getElementById('authLoginForm')?.addEventListener('submit', handleLoginSubmit);
@@ -1648,8 +1749,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Delegación para botones dinámicos en Navbar
     document.addEventListener('click', (e) => {
-        if (e.target.closest('#btnNavbarSignOut')) handleSignOut();
-        if (e.target.closest('#btnNavbarOpenAuth')) openAuthModal('login');
+        if (e.target.closest('#btnNavbarSignOut, #btnMobileSignOut')) handleSignOut();
+        if (e.target.closest('#btnNavbarOpenAuth, #btnMobileOpenAuth')) openAuthModal('login');
     });
 
     populateExerciseDatalist();

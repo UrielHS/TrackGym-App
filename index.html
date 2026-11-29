@@ -3,89 +3,92 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#0a0a0a">
-    <meta name="description" content="TrackGym / HyperTrack - Registra y analiza tu progreso en el gimnasio con arquitectura SaaS Multi-usuario.">
-    <!-- Favicon de pesa temporal -->
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏋️</text></svg>">
-    <title>TrackGym - Gym Tracker SaaS</title>
-    
+    <meta name="theme-color" content="#121110">
+    <meta name="description" content="Ferro — registro de entrenamiento de fuerza: series, drop sets, 1RM estimado, volumen semanal y recuperación muscular.">
+    <link rel="icon" type="image/svg+xml" href="/assets/brand/app-icon.svg">
+    <link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <title>Ferro · Registro de fuerza</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
     <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    
+    <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+
     <!-- Chart.js para gráficas -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
     <!-- Phosphor Icons -->
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
 
     <!-- SheetJS para Excel Import/Export -->
     <script src="https://cdn.sheetjs.com/xlsx-0.19.3/package/dist/xlsx.full.min.js"></script>
 
     <!-- Supabase JS Client v2 (CDN) -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 
     <script>
+        // Tokens de marca Ferro (ver docs/marca). La escala "gray" se sustituye por grises cálidos.
         tailwind.config = {
             theme: {
                 extend: {
                     colors: {
-                        dark: '#121212',
-                        darker: '#0a0a0a',
-                        card: '#1e1e1e',
-                        primary: '#3b82f6', // Blue
-                        accent: '#10b981', // Emerald
-                        danger: '#ef4444',
+                        darker: '#121110',
+                        dark: '#161513',
+                        card: '#1E1C1A',
+                        primary: { DEFAULT: '#BE9B66', 300: '#D6BC8F', 600: '#A8864F' },
+                        accent: { DEFAULT: '#8FA58C', 300: '#B3C4B0', 600: '#7A9078' },
+                        danger: '#C9644D',
+                        warning: '#CC8E4E',
+                        gray: {
+                            50: '#F4F1EC', 100: '#E8E4DD', 200: '#D9D4CB', 300: '#BDB7AD', 400: '#9A948A',
+                            500: '#77726A', 600: '#57534D', 700: '#3A3733', 800: '#2A2825', 900: '#1B1A18', 950: '#121110'
+                        }
                     },
                     fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
+                        sans: ['"Inter Tight"', 'system-ui', 'sans-serif'],
+                        mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace']
                     }
                 }
             }
         }
     </script>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
-        
         body {
-            background-color: #0a0a0a;
-            color: #ffffff;
-            font-family: 'Inter', sans-serif;
+            background-color: #121110;
+            color: #F4F1EC;
+            font-family: 'Inter Tight', system-ui, sans-serif;
             -webkit-font-smoothing: antialiased;
+            font-feature-settings: "tnum" 1;
         }
 
-        /* Custom Scrollbar */
-        ::-webkit-scrollbar {
-            width: 8px;
-        }
-        ::-webkit-scrollbar-track {
-            background: #121212;
-        }
-        ::-webkit-scrollbar-thumb {
-            background: #333;
-            border-radius: 4px;
-        }
-        ::-webkit-scrollbar-thumb:hover {
-            background: #555;
-        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #161513; }
+        ::-webkit-scrollbar-thumb { background: #3A3733; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #57534D; }
 
-        .tab-content {
-            display: none;
-            animation: fadeIn 0.3s ease-in-out;
-        }
-        .tab-content.active {
-            display: block;
-        }
+        .tab-content { display: none; animation: fadeIn 0.25s ease-out; }
+        .tab-content.active { display: block; }
 
         @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
+            from { opacity: 0; transform: translateY(6px); }
             to { opacity: 1; transform: translateY(0); }
         }
 
+        /* Superficie sobria: sólida con filo fino (sin blur) */
         .glass-card {
-            background: rgba(30, 30, 30, 0.7);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: #1A1917;
+            border: 1px solid rgba(244, 241, 236, 0.07);
         }
+
+        input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
+        select, input, textarea { color-scheme: dark; }
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type="number"] { -moz-appearance: textfield; }
+        :focus-visible { outline: 2px solid #BE9B66; outline-offset: 2px; }
     </style>
 </head>
 <body class="h-[100dvh] flex flex-col md:flex-row overflow-hidden">
@@ -93,8 +96,7 @@
     <!-- Sidebar / Bottom Nav -->
     <nav class="bg-card border-b md:border-b-0 md:border-r border-gray-800 w-full md:w-64 flex-shrink-0 z-10 flex md:flex-col justify-between order-last md:order-first">
         <div class="hidden md:flex items-center p-6 border-b border-gray-800">
-            <i class="ph-fill ph-barbell text-3xl text-primary mr-3"></i>
-            <h1 class="text-xl font-bold tracking-wider">Track<span class="text-primary">Gym</span></h1>
+            <svg class="w-8 h-8 text-primary mr-3" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="4.5" height="21" rx="0.75"/><rect x="6" y="6" width="14" height="4" rx="0.75"/><rect x="21.5" y="4" width="3.5" height="8" rx="0.75"/><rect x="6" y="15" width="9" height="4" rx="0.75"/><rect x="16.5" y="13" width="3.5" height="8" rx="0.75"/></svg><h1 class="text-lg font-semibold tracking-[0.22em] text-gray-50">FERRO</h1>
         </div>
         
         <div class="flex md:flex-col w-full md:flex-1 justify-around md:justify-start md:p-4">
@@ -123,7 +125,7 @@
         <!-- Sección de Perfil / Usuario (Desktop & Móvil) -->
         <div class="hidden md:block p-4 border-t border-gray-800">
             <div id="navUserSection">
-                <button onclick="window.appHandler.openAuthModal('login')" class="w-full bg-primary hover:bg-blue-600 text-white font-bold py-2.5 px-4 rounded-xl transition-colors flex items-center justify-center text-sm shadow-lg shadow-primary/20">
+                <button onclick="window.appHandler.openAuthModal('login')" class="w-full bg-primary hover:bg-primary-600 text-darker font-bold py-2.5 px-4 rounded-xl transition-colors flex items-center justify-center text-sm shadow-lg shadow-primary/20">
                     <i class="ph ph-sign-in mr-2 text-lg"></i> Iniciar Sesión
                 </button>
             </div>
@@ -136,8 +138,7 @@
         <!-- Barra superior móvil para Usuario / Auth -->
         <div class="md:hidden flex justify-between items-center mb-4 pb-3 border-b border-gray-800">
             <div class="flex items-center">
-                <i class="ph-fill ph-barbell text-2xl text-primary mr-2"></i>
-                <h1 class="text-lg font-bold tracking-wider">Track<span class="text-primary">Gym</span></h1>
+                <svg class="w-7 h-7 text-primary mr-2" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="4.5" height="21" rx="0.75"/><rect x="6" y="6" width="14" height="4" rx="0.75"/><rect x="21.5" y="4" width="3.5" height="8" rx="0.75"/><rect x="6" y="15" width="9" height="4" rx="0.75"/><rect x="16.5" y="13" width="3.5" height="8" rx="0.75"/></svg><h1 class="text-base font-semibold tracking-[0.22em] text-gray-50">FERRO</h1>
             </div>
             <div id="mobileAuthTrigger">
                 <button onclick="window.appHandler.openAuthModal('login')" class="text-xs bg-gray-800 hover:bg-gray-700 text-gray-200 px-3 py-1.5 rounded-lg border border-gray-700 flex items-center">
@@ -158,7 +159,7 @@
                 <h3 id="modalTitle" class="text-xl font-bold text-white mb-2">Título</h3>
                 <p id="modalBody" class="text-gray-400 mb-6 text-sm leading-relaxed">Mensaje</p>
                 <div class="flex justify-end">
-                    <button onclick="closeModal()" class="bg-primary hover:bg-blue-600 text-white px-5 py-2.5 rounded-xl font-semibold transition-colors">Entendido</button>
+                    <button onclick="closeModal()" class="bg-primary hover:bg-primary-600 text-darker px-5 py-2.5 rounded-xl font-semibold transition-colors">Entendido</button>
                 </div>
             </div>
         </div>
@@ -168,8 +169,7 @@
             <div class="bg-card border border-gray-800 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
                 <div class="flex justify-between items-center mb-6">
                     <div class="flex items-center space-x-2">
-                        <i class="ph-fill ph-barbell text-2xl text-primary"></i>
-                        <h3 class="text-xl font-bold text-white">Track<span class="text-primary">Gym</span></h3>
+                        <svg class="w-7 h-7 text-primary" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="4.5" height="21" rx="0.75"/><rect x="6" y="6" width="14" height="4" rx="0.75"/><rect x="21.5" y="4" width="3.5" height="8" rx="0.75"/><rect x="6" y="15" width="9" height="4" rx="0.75"/><rect x="16.5" y="13" width="3.5" height="8" rx="0.75"/></svg><h3 class="text-base font-semibold tracking-[0.22em] text-gray-50">FERRO</h3>
                     </div>
                     <button onclick="window.appHandler.closeAuthModal()" class="text-gray-400 hover:text-white p-1">
                         <i class="ph ph-x text-xl"></i>
@@ -188,7 +188,7 @@
 
                 <!-- Formulario Iniciar Sesión -->
                 <form id="authLoginForm" class="space-y-4">
-                    <div id="loginErrorBox" class="hidden p-3 bg-red-900/40 border border-red-800 text-red-300 text-xs rounded-xl flex items-center"></div>
+                    <div id="loginErrorBox" class="hidden p-3 bg-danger/10 border border-danger/40 text-danger text-xs rounded-xl flex items-center"></div>
                     <div>
                         <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Correo Electrónico</label>
                         <input type="email" id="loginEmail" required class="w-full bg-darker border border-gray-700 rounded-xl p-3 text-white text-sm outline-none focus:border-primary transition-colors" placeholder="tu@email.com">
@@ -197,19 +197,14 @@
                         <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Contraseña</label>
                         <input type="password" id="loginPassword" required class="w-full bg-darker border border-gray-700 rounded-xl p-3 text-white text-sm outline-none focus:border-primary transition-colors" placeholder="••••••••">
                     </div>
-                    <button type="submit" id="btnLoginSubmit" class="w-full bg-primary hover:bg-blue-600 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center justify-center">
+                    <button type="submit" id="btnLoginSubmit" class="w-full bg-primary hover:bg-primary-600 text-darker font-bold py-3 rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center justify-center">
                         <i class="ph ph-sign-in mr-2"></i> Iniciar Sesión
                     </button>
-                    <div class="pt-3 border-t border-gray-800 text-center">
-                        <button type="button" onclick="window.appHandler.fillAdminCredentials()" class="text-xs text-primary hover:text-blue-400 font-semibold inline-flex items-center justify-center transition-colors">
-                            <i class="ph ph-key mr-1.5 text-sm"></i> Cargar credenciales Admin (Uriel)
-                        </button>
-                    </div>
                 </form>
 
                 <!-- Formulario Crear Cuenta -->
                 <form id="authSignupForm" class="space-y-4 hidden">
-                    <div id="signupErrorBox" class="hidden p-3 bg-red-900/40 border border-red-800 text-red-300 text-xs rounded-xl flex items-center"></div>
+                    <div id="signupErrorBox" class="hidden p-3 bg-danger/10 border border-danger/40 text-danger text-xs rounded-xl flex items-center"></div>
                     <div>
                         <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Nombre o Apodo</label>
                         <input type="text" id="signupName" class="w-full bg-darker border border-gray-700 rounded-xl p-3 text-white text-sm outline-none focus:border-primary transition-colors" placeholder="Ej. Alex Fit">
@@ -235,7 +230,7 @@
                             <option value="lbs">Libras (lbs)</option>
                         </select>
                     </div>
-                    <button type="submit" id="btnSignupSubmit" class="w-full bg-accent hover:bg-green-600 text-white font-bold py-3 rounded-xl transition-all shadow-lg shadow-accent/20 flex items-center justify-center">
+                    <button type="submit" id="btnSignupSubmit" class="w-full bg-accent hover:bg-accent-600 text-darker font-bold py-3 rounded-xl transition-all shadow-lg shadow-accent/20 flex items-center justify-center">
                         <i class="ph ph-user-plus mr-2"></i> Crear Cuenta
                     </button>
                 </form>
@@ -252,7 +247,7 @@
                 <div id="editModalContent"></div>
                 <div class="mt-6 flex justify-end gap-3">
                     <button onclick="closeEditModal()" class="px-4 py-2 rounded-lg text-gray-400 hover:text-white font-semibold">Cancelar</button>
-                    <button onclick="saveEditExercise()" class="bg-primary hover:bg-blue-600 px-4 py-2 rounded-lg text-white font-bold transition-colors">Guardar Cambios</button>
+                    <button onclick="saveEditExercise()" class="bg-primary hover:bg-primary-600 px-4 py-2 rounded-lg text-darker font-bold transition-colors">Guardar Cambios</button>
                 </div>
             </div>
         </div>
@@ -271,7 +266,7 @@
                 </div>
                 <div class="mt-6 flex justify-end gap-3">
                     <button onclick="closeEditDateModal()" class="px-4 py-2 rounded-lg text-gray-400 hover:text-white font-semibold">Cancelar</button>
-                    <button onclick="saveEditDate()" class="bg-primary hover:bg-blue-600 px-4 py-2 rounded-lg text-white font-bold transition-colors">Guardar</button>
+                    <button onclick="saveEditDate()" class="bg-primary hover:bg-primary-600 px-4 py-2 rounded-lg text-darker font-bold transition-colors">Guardar</button>
                 </div>
             </div>
         </div>
@@ -315,7 +310,7 @@
                 </div>
                 <div class="mt-6 flex justify-end gap-3">
                     <button onclick="closeEditRoutineModal()" class="px-4 py-2 rounded-lg text-gray-400 hover:text-white font-semibold">Cancelar</button>
-                    <button onclick="saveEditRoutine()" class="bg-primary hover:bg-blue-600 px-4 py-2 rounded-lg text-white font-bold transition-colors">Guardar</button>
+                    <button onclick="saveEditRoutine()" class="bg-primary hover:bg-primary-600 px-4 py-2 rounded-lg text-darker font-bold transition-colors">Guardar</button>
                 </div>
             </div>
         </div>
@@ -323,8 +318,8 @@
         <!-- DASHBOARD TAB -->
         <section id="dashboard" class="tab-content active max-w-6xl mx-auto">
             <header class="mb-8">
-                <h2 class="text-3xl font-bold mb-2">Resumen de Progreso</h2>
-                <p class="text-gray-400">Analiza tu fuerza, volumen semanal y sugerencias de hipertrofia.</p>
+                <h2 class="text-2xl md:text-3xl font-semibold tracking-tight mb-2">Resumen de Progreso</h2>
+                <p class="text-gray-400">Fuerza estimada, volumen semanal y recuperación muscular.</p>
             </header>
 
             <!-- Estadísticas Rápidas -->
@@ -358,7 +353,7 @@
                 <div class="glass-card rounded-2xl p-4 md:p-6 shadow-xl flex flex-col">
                     <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-2">
                         <h3 class="text-lg font-semibold flex items-center"><i class="ph ph-trend-up text-primary mr-2"></i> Fuerza Estimada (1RM)</h3>
-                        <select id="chartExerciseSelect" onchange="window.UI?.renderProgressChart(window.gymData)" class="mt-2 md:mt-0 bg-darker border border-gray-700 text-white rounded-lg p-2 text-sm outline-none focus:border-primary max-w-xs w-full md:w-auto">
+                        <select id="chartExerciseSelect" class="mt-2 md:mt-0 bg-darker border border-gray-700 text-white rounded-lg p-2 text-sm outline-none focus:border-primary max-w-xs w-full md:w-auto">
                             <!-- Se llenará dinámicamente -->
                         </select>
                     </div>
@@ -378,7 +373,7 @@
                 </div>
             </div>
 
-            <h3 class="text-2xl font-bold mb-4 mt-10">Sugerencias Inteligentes (Próxima Sesión)</h3>
+            <h3 class="text-xl md:text-2xl font-semibold tracking-tight mb-2 mt-10">Sugerencias Inteligentes (Próxima Sesión)</h3>
             <p class="text-gray-400 mb-6">Recomendaciones algorítmicas de sobrecarga progresiva basadas en tus últimos registros.</p>
             
             <div id="suggestionsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -390,7 +385,7 @@
         <section id="history" class="tab-content max-w-6xl mx-auto">
             <header class="mb-8 flex justify-between items-end">
                 <div>
-                    <h2 class="text-3xl font-bold mb-2">Tu Historial</h2>
+                    <h2 class="text-2xl md:text-3xl font-semibold tracking-tight mb-2">Tu Historial</h2>
                     <p class="text-gray-400">Revisa y gestiona todos tus entrenamientos pasados.</p>
                 </div>
                 <div class="text-sm text-gray-500 font-semibold bg-gray-800 px-3 py-1 rounded-full">
@@ -424,7 +419,7 @@
         <section id="routine" class="tab-content max-w-5xl mx-auto">
             <header class="mb-8 flex justify-between items-end flex-wrap gap-4">
                 <div>
-                    <h2 class="text-3xl font-bold mb-2">Mi Rutina</h2>
+                    <h2 class="text-2xl md:text-3xl font-semibold tracking-tight mb-2">Mi Rutina</h2>
                     <p class="text-gray-400">Diseña tu plan semanal de entrenamiento y organiza tu split.</p>
                 </div>
                 <div class="flex gap-2 bg-darker p-1 rounded-lg border border-gray-800">
@@ -455,7 +450,7 @@
                             <label class="block text-xs text-gray-400 mb-1">Ejercicio</label>
                             <input type="text" id="routineName" required placeholder="Ej. Press Militar" class="w-full bg-dark border border-gray-700 rounded-lg p-2.5 text-white text-sm focus:border-primary outline-none">
                         </div>
-                        <button type="submit" class="bg-primary hover:bg-blue-600 text-white font-bold py-2.5 px-4 rounded-lg transition-colors w-full">Guardar</button>
+                        <button type="submit" class="bg-primary hover:bg-primary-600 text-darker font-bold py-2.5 px-4 rounded-lg transition-colors w-full">Guardar</button>
                     </form>
                 </div>
 
@@ -480,7 +475,7 @@
         <!-- ADD TAB -->
         <section id="add" class="tab-content max-w-3xl mx-auto">
             <header class="mb-8">
-                <h2 class="text-3xl font-bold mb-2">Nuevo Registro</h2>
+                <h2 class="text-2xl md:text-3xl font-semibold tracking-tight mb-2">Nuevo Registro</h2>
                 <p class="text-gray-400">Añade ejercicios a tu sesión de entrenamiento en curso.</p>
             </header>
 
@@ -492,10 +487,10 @@
             </div>
 
             <div id="activeWorkoutPanel" class="mb-6 bg-darker border border-gray-800 rounded-xl p-4 hidden shadow-xl relative overflow-hidden">
-                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-accent"></div>
+                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-primary-300"></div>
                 <div class="flex justify-between items-center mb-4">
                     <div class="flex items-center gap-3">
-                        <div class="bg-red-500/20 text-red-500 p-2 rounded-full animate-pulse flex items-center justify-center">
+                        <div class="bg-danger/15 text-danger p-2 rounded-full animate-pulse flex items-center justify-center">
                             <i class="ph ph-record text-xl"></i>
                         </div>
                         <div>
@@ -503,7 +498,7 @@
                             <p id="workoutTimerDisplay" class="text-xl md:text-2xl font-mono font-bold text-white tracking-wider">00:00:00</p>
                         </div>
                     </div>
-                    <button type="button" onclick="finishWorkout()" class="bg-accent hover:bg-green-600 text-white font-bold py-2 px-3 md:px-4 rounded-lg transition-colors flex items-center shadow-lg shadow-accent/20">
+                    <button type="button" onclick="finishWorkout()" class="bg-accent hover:bg-accent-600 text-darker font-bold py-2 px-3 md:px-4 rounded-lg transition-colors flex items-center shadow-lg shadow-accent/20">
                         <i class="ph ph-check-square mr-1.5 md:mr-2 text-lg"></i> <span class="hidden md:inline">Finalizar Entrenamiento</span><span class="md:hidden">Finalizar</span>
                     </button>
                 </div>
@@ -518,7 +513,7 @@
                     
                     <div class="ml-auto flex items-center">
                         <p id="restTimerDisplay" class="text-lg md:text-xl font-mono font-bold text-gray-500 mr-2">00:00</p>
-                        <button type="button" onclick="stopRestTimer()" class="text-gray-500 hover:text-red-400 p-1 bg-darker rounded border border-transparent hover:border-red-900/50 transition-colors" title="Detener">
+                        <button type="button" onclick="stopRestTimer()" class="text-gray-500 hover:text-danger p-1 bg-darker rounded border border-transparent hover:border-danger/40 transition-colors" title="Detener">
                             <i class="ph ph-stop text-sm"></i>
                         </button>
                     </div>
@@ -529,9 +524,9 @@
                 </div>
             </div>
 
-            <div class="glass-card rounded-2xl p-6 shadow-xl">
+            <div class="glass-card rounded-2xl p-4 md:p-6 shadow-xl">
                 <!-- Sugerencias Inteligentes basadas en rutina de hoy -->
-                <div id="suggestionsContainer" class="hidden mb-6 bg-blue-900/20 border border-blue-900/50 rounded-xl p-4 transition-all">
+                <div id="suggestionsContainer" class="hidden mb-6 bg-primary/10 border border-primary/30 rounded-xl p-4 transition-all">
                     <p class="text-xs text-primary font-bold uppercase tracking-wider mb-2 flex items-center"><i class="ph ph-lightning mr-1"></i> Rutina sugerida para hoy:</p>
                     <div id="suggestionsList" class="flex flex-wrap gap-2">
                         <!-- Chips generados por JS -->
@@ -605,10 +600,10 @@
                     </div>
 
                     <!-- Contenedor dinámico de Series -->
-                    <div class="bg-darker p-4 rounded-xl border border-gray-800 mb-6">
+                    <div class="bg-darker p-3 md:p-4 rounded-xl border border-gray-800 mb-6">
                         <div class="flex justify-between items-center mb-3">
                             <h4 class="font-semibold text-sm">Series (Sets)</h4>
-                            <button type="button" onclick="addSetRow()" class="text-primary text-sm font-medium hover:text-blue-400 flex items-center">
+                            <button type="button" onclick="addSetRow()" class="text-primary text-sm font-medium hover:text-primary-300 flex items-center">
                                 <i class="ph ph-plus-bold mr-1"></i> Añadir Serie
                             </button>
                         </div>
@@ -616,26 +611,26 @@
                             <div class="set-group mb-2">
                                 <div class="flex items-center gap-1.5 sm:gap-2 set-row main-set">
                                     <span class="text-gray-500 font-bold w-6 text-center set-number flex-shrink-0 text-xs sm:text-sm">#1</span>
-                                    <div class="w-16 sm:w-20 flex-shrink-0">
-                                        <input type="number" placeholder="Reps" required min="1" class="w-full bg-dark border border-gray-700 rounded-lg p-2 text-white text-sm text-center focus:border-primary outline-none reps-input">
+                                    <div class="w-12 sm:w-20 flex-shrink-0">
+                                        <input type="number" inputmode="numeric" placeholder="Reps" required min="1" class="w-full bg-dark border border-gray-700 rounded-lg p-2 text-white text-sm text-center focus:border-primary outline-none reps-input">
                                     </div>
                                     <span class="text-gray-500 text-xs flex-shrink-0">x</span>
                                     <div class="flex-1 min-w-0 flex items-stretch">
-                                        <input type="number" step="0.1" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-gray-700 rounded-l-lg p-2 text-white text-sm focus:border-primary outline-none weight-input">
-                                        <select class="w-12 sm:w-14 flex-shrink-0 bg-gray-800 border border-gray-700 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold outline-none focus:border-primary text-center unit-select">
+                                        <input type="number" inputmode="decimal" step="0.1" placeholder="Peso" required min="0" class="w-full min-w-0 bg-dark border border-gray-700 rounded-l-lg p-2 text-white text-sm focus:border-primary outline-none weight-input">
+                                        <select class="w-11 sm:w-14 flex-shrink-0 bg-gray-800 border border-gray-700 border-l-0 text-white rounded-r-lg p-1 text-xs font-semibold outline-none focus:border-primary text-center unit-select">
                                             <option value="kg">kg</option>
                                             <option value="lbs">lbs</option>
                                         </select>
                                     </div>
-                                    <button type="button" onclick="window.appHandler.addDropSet(this)" class="text-gray-400 hover:text-accent p-1.5 flex-shrink-0" title="Añadir Drop Set"><i class="ph ph-arrow-bend-right-down text-lg"></i></button>
-                                    <button type="button" onclick="this.closest('.set-group').remove(); window.appHandler.recalcSets()" class="text-gray-500 hover:text-red-400 p-1.5 flex-shrink-0" title="Eliminar Serie"><i class="ph ph-trash text-lg"></i></button>
+                                    <button type="button" onclick="window.appHandler.addDropSet(this)" class="text-gray-400 hover:text-accent p-1 sm:p-1.5 flex-shrink-0" title="Añadir Drop Set"><i class="ph ph-arrow-bend-right-down text-lg"></i></button>
+                                    <button type="button" onclick="this.closest('.set-group').remove(); window.appHandler.recalcSets()" class="text-gray-500 hover:text-danger p-1 sm:p-1.5 flex-shrink-0" title="Eliminar Serie"><i class="ph ph-trash text-lg"></i></button>
                                 </div>
                                 <div class="drop-sets-container flex flex-col gap-2 mt-2 pl-4 border-l-2 border-accent/30 ml-3 hidden"></div>
                             </div>
                         </div>
                     </div>
 
-                    <button type="submit" class="w-full bg-primary hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg transition-colors flex justify-center items-center shadow-lg shadow-primary/20">
+                    <button type="submit" class="w-full bg-primary hover:bg-primary-600 text-darker font-bold py-3 px-4 rounded-lg transition-colors flex justify-center items-center shadow-lg shadow-primary/20">
                         <i class="ph ph-floppy-disk mr-2 text-xl"></i> Guardar Ejercicio
                     </button>
                 </form>
@@ -645,7 +640,7 @@
         <!-- SETTINGS TAB -->
         <section id="settings" class="tab-content max-w-3xl mx-auto">
             <header class="mb-8">
-                <h2 class="text-3xl font-bold mb-2">Configuración y Datos</h2>
+                <h2 class="text-2xl md:text-3xl font-semibold tracking-tight mb-2">Configuración y Datos</h2>
                 <p class="text-gray-400">Gestiona respaldos, migración e importación segura.</p>
             </header>
 
@@ -661,17 +656,17 @@
                         </button>
                         
                         <input type="file" id="importExcelFile" accept=".xlsx, .xls, .csv" class="hidden" onchange="window.appHandler.handleImportExcel(event)">
-                        <button onclick="document.getElementById('importExcelFile').click()" class="w-full flex items-center justify-center py-3 bg-accent hover:bg-green-600 text-white rounded-lg font-semibold transition-colors shadow-lg shadow-accent/20">
+                        <button onclick="document.getElementById('importExcelFile').click()" class="w-full flex items-center justify-center py-3 bg-accent hover:bg-accent-600 text-darker rounded-lg font-semibold transition-colors shadow-lg shadow-accent/20">
                             <i class="ph ph-upload-simple mr-2 text-lg"></i> Importar Datos desde Excel
                         </button>
                     </div>
                 </div>
 
                 <!-- Zona de Peligro -->
-                <div class="glass-card rounded-2xl p-6 shadow-xl border border-red-900/40">
-                    <h3 class="text-xl font-bold mb-1 flex items-center text-red-400"><i class="ph ph-warning-octagon mr-2"></i> Zona de Peligro</h3>
+                <div class="glass-card rounded-2xl p-6 shadow-xl border border-danger/30">
+                    <h3 class="text-xl font-bold mb-1 flex items-center text-danger"><i class="ph ph-warning-octagon mr-2"></i> Zona de Peligro</h3>
                     <p class="text-sm text-gray-500 mb-6">Estas acciones borran los registros exclusivamente de tu cuenta actual. Descarga un respaldo antes de continuar.</p>
-                    <button onclick="deleteAllRecords()" class="w-full flex items-center justify-center py-3 bg-red-900/30 hover:bg-red-900/60 border border-red-800 rounded-lg text-red-400 font-semibold transition-colors">
+                    <button onclick="deleteAllRecords()" class="w-full flex items-center justify-center py-3 bg-danger/10 hover:bg-danger/20 border border-danger/40 rounded-lg text-danger font-semibold transition-colors">
                         <i class="ph ph-trash mr-2 text-lg"></i> Eliminar Mis Registros
                     </button>
                 </div>

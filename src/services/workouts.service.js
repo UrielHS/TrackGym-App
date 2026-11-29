@@ -6,6 +6,32 @@
 import { getSupabase } from '../config/supabase.js';
 import { sanitizeText, sanitizeDuration, isValidDateString } from '../utils/sanitize.js';
 
+function toLocalISODate(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Interpreta fechas de texto: YYYY-MM-DD, o DD/MM/YYYY (formato de México/España).
+ * @param {string} text
+ * @returns {string|null}
+ */
+export function parseDateText(text) {
+    let m = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    m = text.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);
+    if (m) {
+        const year = m[3].length === 2 ? `20${m[3]}` : m[3];
+        const day = Number(m[1]);
+        const month = Number(m[2]);
+        if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+            return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        }
+        return null;
+    }
+    const parsed = new Date(text);
+    return isNaN(parsed.getTime()) ? null : toLocalISODate(parsed);
+}
+
 export class WorkoutsService {
     /**
      * Obtiene todas las sesiones del usuario autenticado ordenadas por fecha descendente.
@@ -294,7 +320,8 @@ export class WorkoutsService {
         }
 
         const buffer = await file.arrayBuffer();
-        const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array' });
+        // En CSV leer el texto tal cual: si no, SheetJS interpreta 05/03/2026 como fecha de EE. UU. (3 de mayo)
+        const workbook = XLSX.read(new Uint8Array(buffer), { type: 'array', raw: fileName.endsWith('.csv') });
 
         if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
             throw new Error("El libro de Excel no contiene hojas de datos.");
@@ -338,23 +365,17 @@ export class WorkoutsService {
             // Parsear fecha
             let dateStr = row['Fecha'] || row['fecha'] || row['Date'];
             if (typeof dateStr === 'number') {
-                // Fecha de Excel a JS
-                const excelEpoch = new Date(1899, 11, 30);
-                const jsDate = new Date(excelEpoch.getTime() + dateStr * 86400000);
+                // Fecha serial de Excel a JS (en UTC para no desfasar por zona horaria)
+                const jsDate = new Date(Date.UTC(1899, 11, 30) + Math.round(dateStr) * 86400000);
                 dateStr = jsDate.toISOString().split('T')[0];
+            } else if (dateStr instanceof Date && !isNaN(dateStr.getTime())) {
+                dateStr = toLocalISODate(dateStr);
             } else if (dateStr) {
-                const parsedDate = new Date(dateStr);
-                if (!isNaN(parsedDate.getTime())) {
-                    dateStr = parsedDate.toISOString().split('T')[0];
-                } else {
-                    dateStr = new Date().toISOString().split('T')[0];
-                }
-            } else {
-                dateStr = new Date().toISOString().split('T')[0];
+                dateStr = parseDateText(String(dateStr).trim());
             }
 
-            if (!isValidDateString(dateStr)) {
-                dateStr = new Date().toISOString().split('T')[0];
+            if (!dateStr || !isValidDateString(dateStr)) {
+                dateStr = toLocalISODate(new Date());
             }
 
             if (!importedMap[dateStr]) importedMap[dateStr] = {};
@@ -456,7 +477,7 @@ export class WorkoutsService {
         const worksheet = XLSX.utils.json_to_sheet(rows);
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, "Historial Gym");
-        XLSX.writeFile(workbook, "TrackGym_Historial.xlsx");
+        XLSX.writeFile(workbook, "Ferro_Historial.xlsx");
     }
 }
 

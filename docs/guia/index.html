@@ -1,0 +1,376 @@
+<title>Guía de Ferro</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: índice fijo a la izquierda (escritorio) + columna de lectura; cada tema alterna texto y captura en marco de teléfono */
+:root {
+  --bg: #121110; --surface: #1A1917; --raised: #1E1C1A; --line: #2A2825;
+  --fg: #F4F1EC; --muted: #9A948A; --accent: #BE9B66; --sage: #8FA58C; --amber: #CC8E4E; --rust: #C9644D;
+  --on-accent: #121110;
+  --display: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --body: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #F4F1EC; --surface: #FBFAF7; --raised: #FFFFFF; --line: #DDD8CF;
+  --fg: #121110; --muted: #6B665E; --accent: #7E6034; --sage: #566F53; --amber: #8F5B1D; --rust: #A8452F;
+  --on-accent: #F4F1EC; color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg: #F4F1EC; --surface: #FBFAF7; --raised: #FFFFFF; --line: #DDD8CF;
+  --fg: #121110; --muted: #6B665E; --accent: #7E6034; --sage: #566F53; --amber: #8F5B1D; --rust: #A8452F;
+  --on-accent: #F4F1EC; color-scheme: light; }
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { background: var(--bg); color: var(--fg); font: 400 16.5px/1.65 var(--body); -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 76rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -0.015em; }
+h2 { font-size: clamp(1.55rem, 3vw, 2.1rem); font-weight: 600; }
+h3 { font-size: 1.12rem; font-weight: 600; }
+p { margin: 0; }
+a { color: var(--accent); text-underline-offset: 3px; }
+code, .num { font-family: var(--mono); font-size: 0.92em; }
+.muted { color: var(--muted); }
+.label { font: 500 0.72rem/1.2 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* Cabecera */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.25rem; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; }
+.brand svg { color: var(--accent); }
+.brand span { font: 600 1rem/1 var(--display); letter-spacing: 0.22em; }
+.hero { padding-block: clamp(2.5rem, 7vw, 5rem) clamp(2rem, 5vw, 3.5rem); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 2.5rem; align-items: center; border-bottom: 1px solid var(--line); }
+.hero h1 { font-size: clamp(2.2rem, 6vw, 3.8rem); font-weight: 600; line-height: 1.05; letter-spacing: -0.03em; }
+.hero p { margin-top: 1.25rem; font-size: 1.15rem; color: var(--muted); max-width: 46ch; }
+.hero .quick { margin-top: 2rem; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; max-width: 36rem; }
+.hero .quick div { border-top: 2px solid var(--accent); padding-top: 0.6rem; }
+.hero .quick b { display: block; font: 600 0.98rem/1.3 var(--display); }
+.hero .quick span { font-size: 0.85rem; color: var(--muted); }
+@media (max-width: 860px) { .hero { grid-template-columns: minmax(0, 1fr); } .hero .phone { max-width: 260px; } }
+@media (max-width: 480px) { .hero .quick { grid-template-columns: minmax(0, 1fr); } }
+
+/* Cuerpo con índice */
+.layout { display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); gap: 3rem; padding-block: 2.5rem 4rem; }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1.5rem); align-self: start; display: flex; flex-direction: column; gap: 0.15rem; }
+nav.toc a { color: var(--muted); text-decoration: none; padding: 0.4rem 0.7rem; border-radius: 8px; font-size: 0.93rem; border-left: 2px solid transparent; }
+nav.toc a:hover { color: var(--fg); background: var(--surface); }
+nav.toc .label { padding: 0 0.7rem 0.6rem; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  nav.toc { position: static; flex-direction: row; flex-wrap: wrap; gap: 0.4rem; }
+  nav.toc .label { width: 100%; padding: 0 0 0.3rem; }
+  nav.toc a { border: 1px solid var(--line); border-radius: 999px; padding: 0.35rem 0.8rem; font-size: 0.85rem; }
+}
+main { display: flex; flex-direction: column; min-width: 0; }
+.topic { padding-block: 2.5rem; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 1.5rem; scroll-margin-top: 1rem; }
+.topic:first-child { padding-top: 0; }
+.topic > header { display: flex; flex-direction: column; gap: 0.5rem; }
+.topic > header p { color: var(--muted); max-width: 60ch; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 2rem; align-items: start; }
+.split.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 760px) { .split, .split.two { grid-template-columns: minmax(0, 1fr); } .split .phone { max-width: 280px; } }
+.prose { display: flex; flex-direction: column; gap: 1rem; max-width: 62ch; min-width: 0; }
+
+/* Teléfono */
+.phone { background: #0B0A0A; border: 1px solid var(--line); border-radius: 30px; padding: 8px; box-shadow: 0 20px 40px -24px rgba(0,0,0,.6); }
+.phone img { display: block; width: 100%; height: auto; border-radius: 23px; }
+figure { margin: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+figcaption { font-size: 0.85rem; color: var(--muted); text-align: center; }
+.desk img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); display: block; }
+
+/* Pasos: es una secuencia real, por eso van numerados */
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; display: flex; flex-direction: column; gap: 1.1rem; }
+ol.steps > li { counter-increment: s; display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 0.85rem; }
+ol.steps > li::before { content: counter(s); font: 500 0.9rem/1 var(--mono); color: var(--accent); border: 1px solid var(--line); border-radius: 50%; width: 2.25rem; height: 2.25rem; display: grid; place-items: center; }
+ol.steps b { font-weight: 600; }
+ul.dots { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.45rem; }
+ul.dots li::marker { color: var(--accent); }
+
+.note { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.note.warn { border-color: color-mix(in srgb, var(--amber) 45%, var(--line)); }
+.note .label { color: var(--accent); }
+.note.warn .label { color: var(--amber); }
+
+.ui { display: inline-flex; align-items: center; gap: 0.3rem; font: 600 0.85em/1 var(--body); background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 0.22rem 0.45rem; white-space: nowrap; }
+
+.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6rem; }
+.tabs div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0.9rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.tabs b { font: 600 0.95rem/1.2 var(--display); }
+.tabs span { font-size: 0.84rem; color: var(--muted); line-height: 1.45; }
+@media (max-width: 900px) { .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .tabs { grid-template-columns: minmax(0, 1fr); } }
+
+.states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
+@media (max-width: 640px) { .states { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.st { border: 1px solid; border-radius: 10px; padding: 0.7rem 0.8rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.st b { font-size: 0.95rem; }
+.st span { font: 400 0.8rem/1.3 var(--mono); }
+.st.bad { color: var(--rust); border-color: color-mix(in srgb, var(--rust) 45%, transparent); background: color-mix(in srgb, var(--rust) 8%, transparent); }
+.st.mid { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: color-mix(in srgb, var(--amber) 8%, transparent); }
+.st.ok { color: var(--sage); border-color: color-mix(in srgb, var(--sage) 45%, transparent); background: color-mix(in srgb, var(--sage) 8%, transparent); }
+.st.none { color: var(--muted); border-color: var(--line); background: var(--surface); }
+
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+th, td { text-align: left; padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 0.7rem/1.2 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); background: var(--surface); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td code { white-space: nowrap; }
+.formula { font: 500 1.05rem/1.4 var(--mono); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 0.9rem 1rem; overflow-x: auto; }
+
+details { border-bottom: 1px solid var(--line); padding-block: 0.9rem; }
+details summary { cursor: pointer; font: 600 1rem/1.4 var(--display); list-style: none; display: flex; justify-content: space-between; gap: 1rem; }
+details summary::-webkit-details-marker { display: none; }
+details summary::after { content: "+"; font-family: var(--mono); color: var(--accent); }
+details[open] summary::after { content: "−"; }
+details p { margin-top: 0.6rem; color: var(--muted); max-width: 62ch; }
+
+footer { padding-block: 2rem 3rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; color: var(--muted); font-size: 0.88rem; }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#inicio" aria-label="Ferro, inicio de la guía">
+      <svg width="26" height="26" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="4.5" height="21" rx="0.75"/><rect x="6" y="6" width="14" height="4" rx="0.75"/><rect x="21.5" y="4" width="3.5" height="8" rx="0.75"/><rect x="6" y="15" width="9" height="4" rx="0.75"/><rect x="16.5" y="13" width="3.5" height="8" rx="0.75"/></svg>
+      <span>FERRO</span>
+    </a>
+    <span class="label">Guía de usuario</span>
+  </header>
+
+  <section class="hero" id="inicio">
+    <div>
+      <span class="label">Guía de usuario · versión 1.1</span>
+      <h1 style="margin-top:.9rem">Registra cada serie. Decide la siguiente con datos.</h1>
+      <p>Ferro es tu cuaderno de entrenamiento de fuerza. Esta guía explica cómo crear tu rutina, registrar una sesión en el gimnasio y leer tu progreso.</p>
+      <div class="quick">
+        <div><b>Planea</b><span>Tu rutina semanal por día y músculo</span></div>
+        <div><b>Registra</b><span>Series, drop sets, descansos y tiempo</span></div>
+        <div><b>Progresa</b><span>1RM estimado, volumen y recuperación</span></div>
+      </div>
+    </div>
+    <figure class="phone"><img src="img/02-dashboard.png" alt="Pantalla principal de Ferro en un teléfono" width="390" height="844"></figure>
+  </section>
+
+  <div class="layout">
+    <nav class="toc" aria-label="Contenido">
+      <span class="label">Contenido</span>
+      <a href="#empezar">Crear tu cuenta</a>
+      <a href="#instalar">Instalar en el teléfono</a>
+      <a href="#navegar">Las cinco secciones</a>
+      <a href="#rutina">Armar tu rutina</a>
+      <a href="#registrar">Registrar un entrenamiento</a>
+      <a href="#asistente">Asistente de carga anterior</a>
+      <a href="#historial">Historial</a>
+      <a href="#dashboard">Leer tu progreso</a>
+      <a href="#datos">Respaldo e importación</a>
+      <a href="#preguntas">Preguntas frecuentes</a>
+    </nav>
+
+    <main>
+      <section class="topic" id="empezar">
+        <header><span class="label">Primeros pasos</span><h2>Crear tu cuenta</h2><p>Tus entrenamientos se guardan en tu cuenta. Así puedes cambiar de teléfono o entrar desde la computadora sin perder nada.</p></header>
+        <div class="split">
+          <div class="prose">
+            <ol class="steps">
+              <li><div>Abre Ferro. Si no has iniciado sesión, aparece la ventana de acceso.</div></li>
+              <li><div>Toca <span class="ui">Crear Cuenta</span> y escribe tu nombre o apodo, tu correo y una contraseña de al menos 6 caracteres (dos veces).</div></li>
+              <li><div>Elige tu unidad preferida, <b>kg</b> o <b>lbs</b>, y toca <span class="ui">Crear Cuenta</span>.</div></li>
+              <li><div>Si te llega un correo de confirmación, ábrelo y luego entra con <span class="ui">Iniciar Sesión</span>.</div></li>
+            </ol>
+            <div class="note"><span class="label">Cerrar sesión</span><p>En el teléfono toca tu nombre arriba a la derecha. En la computadora usa el icono de salida junto a tu nombre, abajo en la barra lateral.</p></div>
+          </div>
+          <figure class="phone"><img src="img/01-acceso.png" alt="Ventana de inicio de sesión" width="390" height="844" loading="lazy"></figure>
+        </div>
+      </section>
+
+      <section class="topic" id="instalar">
+        <header><span class="label">Primeros pasos</span><h2>Instalar en el teléfono</h2><p>Ferro funciona en el navegador, pero puedes agregarla a tu pantalla de inicio para abrirla como una app, sin barra de direcciones.</p></header>
+        <div class="split two">
+          <div class="note"><span class="label">iPhone · Safari</span><p>Abre Ferro, toca el botón <span class="ui">Compartir</span> y elige <span class="ui">Agregar a inicio</span>.</p></div>
+          <div class="note"><span class="label">Android · Chrome</span><p>Abre Ferro, toca el menú <span class="ui">⋮</span> y elige <span class="ui">Agregar a la pantalla principal</span> o <span class="ui">Instalar app</span>.</p></div>
+        </div>
+      </section>
+
+      <section class="topic" id="navegar">
+        <header><span class="label">Orientación</span><h2>Las cinco secciones</h2><p>En el teléfono están en la barra inferior; en la computadora, en la barra lateral izquierda.</p></header>
+        <div class="tabs">
+          <div><b>Dashboard</b><span>Tu progreso: fuerza, volumen, recuperación y sugerencias.</span></div>
+          <div><b>Historial</b><span>Todas tus sesiones, con búsqueda y edición.</span></div>
+          <div><b>Mi Rutina</b><span>Tu plan semanal de ejercicios por día.</span></div>
+          <div><b>Registrar</b><span>La sesión en curso: cronómetro, series y descansos.</span></div>
+          <div><b>Ajustes</b><span>Respaldo en Excel, importación y borrado.</span></div>
+        </div>
+      </section>
+
+      <section class="topic" id="rutina">
+        <header><span class="label">Planear</span><h2>Armar tu rutina</h2><p>La rutina es opcional, pero ahorra tiempo: el día que toca, Ferro te muestra esos ejercicios listos para registrar.</p></header>
+        <div class="split">
+          <div class="prose">
+            <ol class="steps">
+              <li><div>Entra a <span class="ui">Mi Rutina</span>.</div></li>
+              <li><div>En <b>Añadir ejercicio al plan</b> elige el día, el grupo muscular y escribe el nombre del ejercicio.</div></li>
+              <li><div>Toca <span class="ui">Guardar</span>. El ejercicio aparece en la tarjeta de ese día. Repite para el resto de tu semana.</div></li>
+            </ol>
+            <ul class="dots">
+              <li><b>Editar</b> (icono de lápiz): cambia día, músculo o nombre.</li>
+              <li><b>Archivar</b> (icono de caja): retira el ejercicio del plan sin borrarlo. Lo encuentras en la pestaña <span class="ui">Archivo</span>, desde donde puedes restaurarlo o eliminarlo definitivamente.</li>
+            </ul>
+          </div>
+          <figure class="phone"><img src="img/05-rutina.png" alt="Pantalla Mi Rutina con el plan semanal" width="390" height="844" loading="lazy"></figure>
+        </div>
+      </section>
+
+      <section class="topic" id="registrar">
+        <header><span class="label">En el gimnasio</span><h2>Registrar un entrenamiento</h2><p>Una sesión agrupa todos los ejercicios de un día. Se registra ejercicio por ejercicio y al final se cierra con <span class="ui">Finalizar</span>.</p></header>
+        <div class="split">
+          <div class="prose">
+            <ol class="steps">
+              <li><div><b>Inicia la sesión.</b> En <span class="ui">Registrar</span> toca <span class="ui">Iniciar Entrenamiento</span>. Arranca el cronómetro de la sesión. Si guardas un ejercicio sin haberla iniciado, Ferro la inicia por ti.</div></li>
+              <li><div><b>Elige el ejercicio.</b> Toca uno de los botones de <b>Rutina sugerida para hoy</b> o escribe el nombre; mientras escribes aparecen los ejercicios que ya has registrado. Elige el grupo muscular.</div></li>
+              <li><div><b>Anota las series.</b> En cada fila escribe repeticiones y peso, y elige kg o lbs. Con <span class="ui">Añadir Serie</span> agregas filas; con el icono de papelera borras una.</div></li>
+              <li><div><b>Drop sets.</b> Toca la flecha curva junto a una serie para colgarle un drop set (marcado como <code>DS</code>). Los drop sets no cuentan para el volumen ni para el 1RM.</div></li>
+              <li><div><b>Guarda el ejercicio</b> con <span class="ui">Guardar Ejercicio</span>. Pasa a la lista de la sesión en curso y el formulario queda listo para el siguiente.</div></li>
+              <li><div><b>Descansa.</b> Toca <span class="ui">3m</span>, <span class="ui">2m</span> o <span class="ui">1m</span> para iniciar la cuenta regresiva. Al terminar aparece un aviso. El cuadro la detiene.</div></li>
+              <li><div><b>Termina</b> con <span class="ui">Finalizar</span>. La sesión se guarda con su duración y se abre el Historial.</div></li>
+            </ol>
+            <div class="note"><span class="label">Fecha</span><p>La fecha es la de hoy. Si registras una sesión pasada, cámbiala antes de guardar. Si ya existe una sesión ese día, los ejercicios se suman a ella.</p></div>
+            <div class="note"><span class="label">Si cierras la app</span><p>La sesión en curso se guarda en el teléfono. Al volver a abrir Ferro, el cronómetro y los ejercicios siguen ahí.</p></div>
+          </div>
+          <figure class="phone"><img src="img/06-registrar.png" alt="Sesión en curso con cronómetro, descanso y rutina sugerida" width="390" height="844" loading="lazy"></figure>
+        </div>
+      </section>
+
+      <section class="topic" id="asistente">
+        <header><span class="label">En el gimnasio</span><h2>Asistente de carga anterior</h2><p>Al escribir el nombre de un ejercicio, Ferro busca la última vez que lo hiciste y te muestra lo que levantaste.</p></header>
+        <div class="split">
+          <div class="prose">
+            <ul class="dots">
+              <li>Muestra la fecha (por ejemplo «Hace 3 días»), cada serie y tu <b>top set</b>, la serie más pesada.</li>
+              <li>No hace falta escribir el nombre exacto: «press inclin» encuentra «Press Inclinado Mancuerna». La etiqueta indica si la coincidencia es <b>Exacta</b> o <b>Similar</b>.</li>
+              <li>Toca el nombre sugerido para usarlo tal cual. Así tu historial no se divide entre «Press banca» y «Press de Banca».</li>
+              <li><span class="ui">Copiar cargas a la sesión actual</span> llena las series con los pesos de la vez anterior. Las repeticiones quedan como referencia en gris para que escribas las de hoy.</li>
+            </ul>
+            <div class="note"><span class="label">Consejo</span><p>Si eliges primero el grupo muscular, el asistente da preferencia a los ejercicios de ese grupo.</p></div>
+          </div>
+          <figure class="phone"><img src="img/07-ghost.png" alt="Asistente de carga anterior mostrando la última sesión de press de banca" width="390" height="844" loading="lazy"></figure>
+        </div>
+      </section>
+
+      <section class="topic" id="historial">
+        <header><span class="label">Revisar</span><h2>Historial</h2><p>Todas tus sesiones, de la más reciente a la más antigua.</p></header>
+        <div class="split">
+          <div class="prose">
+            <ul class="dots">
+              <li><b>Buscar:</b> escribe un ejercicio o un músculo. <b>Filtrar:</b> elige un grupo muscular en el menú.</li>
+              <li><b>Editar un ejercicio</b> (lápiz): cambia nombre, notas, series y drop sets.</li>
+              <li><b>Cambiar la fecha</b> (lápiz junto a la fecha). Si ya hay una sesión en la nueva fecha, ambas se combinan.</li>
+              <li><b>Tiempo:</b> toca la duración para corregirla, o <span class="ui">+ Tiempo</span> si no tiene. Formatos válidos: <code>45:00</code> o <code>1:15:00</code>.</li>
+              <li><b>Borrar:</b> la papelera de un ejercicio borra solo ese ejercicio; la de la fecha borra la sesión completa. Ferro pide confirmación.</li>
+            </ul>
+          </div>
+          <figure class="phone"><img src="img/08-historial.png" alt="Historial de sesiones" width="390" height="844" loading="lazy"></figure>
+        </div>
+      </section>
+
+      <section class="topic" id="dashboard">
+        <header><span class="label">Progresar</span><h2>Leer tu progreso</h2><p>El Dashboard resume tus datos en cuatro bloques.</p></header>
+
+        <div class="prose" style="max-width:none">
+          <h3>Estado de recuperación</h3>
+          <p class="muted">Cuánto tiempo ha pasado desde la última vez que entrenaste cada grupo muscular.</p>
+          <div class="states">
+            <div class="st bad"><b>Fatigado</b><span>menos de 48 h</span></div>
+            <div class="st mid"><b>Recuperando</b><span>48 a 72 h</span></div>
+            <div class="st ok"><b>Recuperado</b><span>más de 72 h</span></div>
+            <div class="st none"><b>Sin datos</b><span>nunca registrado</span></div>
+          </div>
+        </div>
+
+        <div class="split">
+          <div class="prose">
+            <h3>Fuerza estimada (1RM)</h3>
+            <p>Elige un ejercicio en el menú de la gráfica. La línea de latón es tu <b>1RM estimado</b>, el peso que podrías levantar una sola vez, calculado con la fórmula de Epley a partir de tu mejor serie de cada sesión:</p>
+            <div class="formula">1RM = peso × (1 + reps ÷ 30)</div>
+            <p>La línea punteada verde es el peso máximo que levantaste ese día. Si la de latón sube, estás ganando fuerza aunque el peso no cambie.</p>
+            <h3 style="margin-top:.5rem">Volumen de los últimos 7 días</h3>
+            <p>Series efectivas por grupo muscular (sin drop sets). Para hipertrofia, una referencia común es de 10 a 20 series por músculo a la semana.</p>
+          </div>
+          <figure class="phone"><img src="img/03-graficas.png" alt="Gráficas de 1RM estimado y volumen semanal" width="390" height="844" loading="lazy"></figure>
+        </div>
+
+        <div class="split">
+          <div class="prose">
+            <h3>Sugerencias para la próxima sesión</h3>
+            <p>Para cada grupo muscular, Ferro toma el último ejercicio registrado y su serie más pesada:</p>
+            <div class="tbl">
+              <table>
+                <thead><tr><th>Repeticiones con el peso máximo</th><th>Sugerencia</th></tr></thead>
+                <tbody>
+                  <tr><td>10 o más</td><td>Sube 2.5 kg y apunta a 6–8 reps</td></tr>
+                  <tr><td>7 a 9</td><td>Mantén el peso hasta lograr 10 reps</td></tr>
+                  <tr><td>Menos de 7</td><td>Mantén el peso y busca 8 reps limpias</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="muted">Son sugerencias de sobrecarga progresiva, no una prescripción. Escucha a tu cuerpo y a tu entrenador.</p>
+          </div>
+          <figure class="phone"><img src="img/04-sugerencias.png" alt="Tarjetas de sugerencias de sobrecarga progresiva" width="390" height="844" loading="lazy"></figure>
+        </div>
+
+        <figure class="desk"><img src="img/10-escritorio.png" alt="Dashboard completo en computadora" width="1366" height="900" loading="lazy"><figcaption>En la computadora, el Dashboard muestra todo en una sola vista.</figcaption></figure>
+      </section>
+
+      <section class="topic" id="datos">
+        <header><span class="label">Ajustes</span><h2>Respaldo e importación</h2><p>Desde <span class="ui">Ajustes</span> puedes sacar tus datos, traerlos de otra hoja de cálculo o borrarlos.</p></header>
+        <div class="split">
+          <div class="prose">
+            <ul class="dots">
+              <li><span class="ui">Descargar Historial</span> genera un Excel con una fila por serie. Guárdalo de vez en cuando como respaldo.</li>
+              <li><span class="ui">Importar Datos desde Excel</span> acepta <code>.xlsx</code>, <code>.xls</code> o <code>.csv</code> de hasta 10 MB. Las series se suman a tu historial; no borran nada.</li>
+              <li><span class="ui">Eliminar Mis Registros</span> borra todas tus sesiones de la nube y del teléfono. Pide confirmación dos veces. Tu rutina no se borra.</li>
+            </ul>
+          </div>
+          <figure class="phone"><img src="img/09-ajustes.png" alt="Pantalla de Ajustes" width="390" height="844" loading="lazy"></figure>
+        </div>
+        <div class="prose" style="max-width:none">
+          <h3>Columnas para importar</h3>
+          <p class="muted">La primera fila debe tener estos encabezados. El archivo que descargas ya tiene este formato, así que puedes editarlo y volver a subirlo.</p>
+          <div class="tbl">
+            <table>
+              <thead><tr><th>Columna</th><th>Obligatoria</th><th>Ejemplo</th><th>Notas</th></tr></thead>
+              <tbody>
+                <tr><td><code>Fecha</code></td><td>Sí</td><td><code>05/03/2026</code></td><td>Día/mes/año o <code>2026-03-05</code>. Sin fecha se usa la de hoy.</td></tr>
+                <tr><td><code>Ejercicio</code></td><td>Sí</td><td>Sentadilla</td><td></td></tr>
+                <tr><td><code>Repeticiones</code></td><td>Sí</td><td><code>8</code></td><td>Mayor que 0</td></tr>
+                <tr><td><code>Peso</code></td><td>Sí</td><td><code>100</code></td><td><code>0</code> para peso corporal</td></tr>
+                <tr><td><code>Unidad</code></td><td>No</td><td><code>kg</code></td><td><code>kg</code> o <code>lbs</code>; por defecto kg</td></tr>
+                <tr><td><code>Grupo Muscular</code></td><td>No</td><td>Pierna</td><td>Pecho, Espalda, Pierna, Hombro, Bicep o Tricep</td></tr>
+                <tr><td><code>Es Drop Set</code></td><td>No</td><td><code>Sí</code></td><td>Sí / No</td></tr>
+                <tr><td><code>Tiempo</code></td><td>No</td><td><code>55:00</code></td><td>Duración de la sesión</td></tr>
+                <tr><td><code>Notas</code></td><td>No</td><td>Buena técnica</td><td></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="topic" id="preguntas">
+        <header><span class="label">Ayuda</span><h2>Preguntas frecuentes</h2></header>
+        <div>
+          <details><summary>¿Qué pasa si el gimnasio no tiene señal?</summary><p>La sesión en curso se guarda en el teléfono mientras entrenas. Al tocar Finalizar, Ferro intenta subirla a tu cuenta. Si no hay conexión, verás el aviso «Guardado localmente. Error al sincronizar en la nube.». La sesión queda guardada en el teléfono y Ferro la sube sola la próxima vez que abras la app con conexión. No cierres sesión mientras tengas sesiones pendientes.</p></details>
+          <details><summary>¿Puedo mezclar kg y lbs?</summary><p>Sí. Cada serie guarda su unidad. Para el 1RM, el volumen y las sugerencias, Ferro convierte todo a kilos (1 kg = 2.20462 lbs).</p></details>
+          <details><summary>¿Alguien más puede ver mis entrenamientos?</summary><p>No. Cada cuenta solo puede leer y modificar sus propios datos; la base de datos lo impide aunque alguien intente consultarla directamente.</p></details>
+          <details><summary>Cerré sesión con un entrenamiento en curso. ¿Lo perdí?</summary><p>Sí. Al cerrar sesión, Ferro borra del teléfono la sesión en curso, la copia local y las sesiones pendientes de subir, para que la siguiente persona no vea tus datos. Finaliza el entrenamiento antes de cerrar sesión. Las sesiones ya finalizadas siguen en tu cuenta.</p></details>
+          <details><summary>Un ejercicio aparece dos veces en la gráfica con nombres parecidos.</summary><p>La gráfica agrupa por nombre exacto (sin distinguir mayúsculas ni acentos). Corrige el nombre desde el Historial con el lápiz, o usa siempre el nombre que propone el asistente de carga anterior.</p></details>
+          <details><summary>¿Por qué el volumen no cuenta mis drop sets?</summary><p>Un drop set continúa la serie anterior con menos peso; contarlo como serie completa inflaría el volumen. Por eso tampoco se usa para estimar el 1RM.</p></details>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer><span>Ferro · Guía de usuario v1.1 · noviembre 2026</span><span>Las capturas usan datos de ejemplo.</span></footer>
+</div>
