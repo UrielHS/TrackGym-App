@@ -1,0 +1,379 @@
+<title>Ferro Identidad de Marca</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: columna editorial de 72rem, secciones separadas por filo fino; cada sección = etiqueta lateral + contenido */
+:root {
+  --bg: #121110; --surface: #1A1917; --raised: #1E1C1A; --line: #2A2825;
+  --fg: #F4F1EC; --muted: #9A948A; --accent: #BE9B66; --sage: #8FA58C; --amber: #CC8E4E; --rust: #C9644D;
+  --on-accent: #121110;
+  --display: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --body: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #F4F1EC; --surface: #FBFAF7; --raised: #FFFFFF; --line: #DDD8CF;
+  --fg: #121110; --muted: #6B665E; --accent: #7E6034; --sage: #566F53; --amber: #8F5B1D; --rust: #A8452F;
+  --on-accent: #F4F1EC; color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg: #F4F1EC; --surface: #FBFAF7; --raised: #FFFFFF; --line: #DDD8CF;
+  --fg: #121110; --muted: #6B665E; --accent: #7E6034; --sage: #566F53; --amber: #8F5B1D; --rust: #A8452F;
+  --on-accent: #F4F1EC; color-scheme: light; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 400 16px/1.6 var(--body); font-feature-settings: "tnum" 1; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 72rem; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -0.015em; }
+h2 { font-size: clamp(1.6rem, 3vw, 2.2rem); font-weight: 600; }
+h3 { font-size: 1.1rem; font-weight: 600; }
+p { margin: 0; max-width: 62ch; }
+.muted { color: var(--muted); }
+.label { font: 500 0.72rem/1.2 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.mark { color: var(--accent); }
+svg.m { display: block; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* Portada */
+.hero { padding-block: clamp(3rem, 8vw, 6rem) clamp(2.5rem, 6vw, 4rem); border-bottom: 1px solid var(--line); }
+.hero .lock { display: flex; align-items: center; gap: clamp(14px, 2vw, 22px); }
+.hero .lock svg { width: clamp(48px, 8vw, 84px); height: auto; }
+.word { font: 600 clamp(2.6rem, 9vw, 5.6rem)/1 var(--display); letter-spacing: 0.22em; margin-right: -0.22em; }
+.hero p.lead { margin-top: 2rem; font-size: clamp(1.1rem, 2vw, 1.35rem); line-height: 1.5; max-width: 40ch; }
+.hero .meta { margin-top: 2.5rem; display: flex; flex-wrap: wrap; gap: 0.5rem 2.5rem; }
+
+/* Secciones */
+section { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 2rem; padding-block: clamp(2.5rem, 6vw, 4.5rem); border-bottom: 1px solid var(--line); }
+section > header { display: flex; flex-direction: column; gap: 0.6rem; }
+section > .body { display: flex; flex-direction: column; gap: 2rem; min-width: 0; }
+@media (max-width: 820px) { section { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } }
+
+.grid { display: grid; gap: 1rem; }
+.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 820px) { .g3 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .g2 { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1.4rem; display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+
+/* Nombres */
+.name { position: relative; }
+.name .n { font: 600 1.7rem/1 var(--display); letter-spacing: 0.18em; }
+.name.pick { border-color: var(--accent); }
+.pill { align-self: flex-start; font: 500 0.7rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; padding: 0.4rem 0.6rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.pill.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+ul.plain { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 0.35rem; }
+
+/* Logo */
+.stage { border-radius: 14px; border: 1px solid var(--line); min-height: 14rem; display: flex; align-items: center; justify-content: center; padding: 2rem; }
+.stage.dark { background: #121110; color: #F4F1EC; }
+.stage.light { background: #F4F1EC; color: #121110; }
+.stage.brass { background: #BE9B66; color: #121110; }
+.lock-h { display: flex; align-items: center; gap: 16px; }
+.lock-h .w { font: 600 2rem/1 var(--display); letter-spacing: 0.22em; margin-right: -0.22em; }
+.lock-v { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.lock-v .w { font: 600 1.25rem/1 var(--display); letter-spacing: 0.3em; margin-right: -0.3em; }
+.construct { background: #121110; border-radius: 14px; border: 1px solid var(--line); padding: 1.5rem; display: flex; justify-content: center; }
+.construct svg { width: min(100%, 340px); height: auto; }
+.caption { font-size: 0.85rem; color: var(--muted); }
+.dont { position: relative; }
+.dont .stage { min-height: 9rem; }
+.dont .x { font: 500 0.72rem/1 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--rust); }
+.icons { display: flex; align-items: flex-end; gap: 1.5rem; flex-wrap: wrap; }
+.icons img { border-radius: 22%; display: block; }
+
+/* Color */
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.75rem; }
+.sw { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+.sw .chip { height: 6.5rem; padding: 0.8rem; display: flex; align-items: flex-end; font: 500 0.72rem/1 var(--mono); }
+.sw .info { padding: 0.75rem 0.8rem 0.9rem; display: flex; flex-direction: column; gap: 0.2rem; }
+.sw .info b { font-weight: 600; }
+.sw .info code { font: 400 0.8rem/1.3 var(--mono); color: var(--muted); }
+.ratio { display: flex; height: 2.75rem; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+.ratio div { display: flex; align-items: center; padding: 0 0.75rem; font: 500 0.72rem/1 var(--mono); white-space: nowrap; overflow: hidden; }
+
+/* Tipografía */
+.specimen { display: flex; flex-direction: column; gap: 1.25rem; }
+.spec-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 1rem; align-items: baseline; border-top: 1px solid var(--line); padding-top: 1rem; }
+@media (max-width: 560px) { .spec-row { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; } }
+.big-num { font: 500 clamp(2.4rem, 7vw, 4rem)/1 var(--mono); letter-spacing: -0.02em; }
+.big-num small { font-size: 0.4em; color: var(--muted); letter-spacing: 0; }
+
+/* Voz */
+table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+th, td { text-align: left; padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 0.72rem/1.2 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); background: var(--surface); }
+tr:last-child td { border-bottom: 0; }
+td.no { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--rust); }
+
+/* UI */
+.ui-demo { background: #121110; color: #F4F1EC; border-radius: 14px; border: 1px solid var(--line); padding: 1.5rem; display: flex; flex-direction: column; gap: 1.25rem; }
+.ui-demo .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.btn { font: 600 0.95rem/1 var(--body); border-radius: 12px; padding: 0.85rem 1.2rem; border: 1px solid transparent; }
+.btn.p { background: #BE9B66; color: #121110; }
+.btn.s { background: #8FA58C; color: #121110; }
+.btn.g { background: transparent; color: #F4F1EC; border-color: #3A3733; }
+.tile { background: #1A1917; border: 1px solid rgba(244,241,236,.07); border-radius: 12px; padding: 0.9rem 1rem; min-width: 9rem; }
+.tile .l { font: 600 0.66rem/1 var(--body); letter-spacing: 0.12em; text-transform: uppercase; color: #9A948A; }
+.tile .v { font: 600 1.35rem/1.2 var(--body); margin-top: 0.35rem; }
+.set { font: 500 0.8rem/1 var(--mono); background: #1E1C1A; border: 1px solid #3A3733; border-radius: 8px; padding: 0.45rem 0.6rem; }
+.set b { color: #BE9B66; font-weight: 600; }
+.set.ds { border-color: rgba(143,165,140,.45); color: #8FA58C; }
+.rec { font: 600 0.8rem/1 var(--body); border-radius: 10px; padding: 0.6rem 0.8rem; border: 1px solid; }
+.rec.ok { color: #8FA58C; border-color: rgba(143,165,140,.4); background: rgba(143,165,140,.1); }
+.rec.mid { color: #CC8E4E; border-color: rgba(204,142,78,.4); background: rgba(204,142,78,.1); }
+.rec.bad { color: #C9644D; border-color: rgba(201,100,77,.4); background: rgba(201,100,77,.1); }
+
+.shots { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.shots img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); display: block; }
+@media (max-width: 720px) { .shots { grid-template-columns: minmax(0, 1fr); } }
+
+footer { padding-block: 2.5rem 3.5rem; display: flex; flex-wrap: wrap; gap: 1rem 2rem; justify-content: space-between; color: var(--muted); font-size: 0.9rem; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="ferro" viewBox="0 0 32 32">
+    <rect x="6" y="6" width="4.5" height="21" rx="0.75" fill="currentColor"/>
+    <rect x="6" y="6" width="14" height="4" rx="0.75" fill="currentColor"/>
+    <rect x="21.5" y="4" width="3.5" height="8" rx="0.75" fill="currentColor"/>
+    <rect x="6" y="15" width="9" height="4" rx="0.75" fill="currentColor"/>
+    <rect x="16.5" y="13" width="3.5" height="8" rx="0.75" fill="currentColor"/>
+  </symbol>
+</svg>
+
+<div class="wrap">
+  <header class="hero">
+    <div class="lock"><svg class="m mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#ferro"/></svg><h1 class="word">FERRO</h1></div>
+    <p class="lead">Propuesta de identidad para la app de registro de fuerza que hoy se llama TrackGym. Una marca sobria, precisa y hecha para durar, como el hierro de una sala de pesas bien cuidada.</p>
+    <div class="meta">
+      <span class="label">Propuesta v1 · noviembre 2026</span>
+      <span class="label">Dirección: premium sobrio</span>
+      <span class="label">Uso: app web, íconos, documentación</span>
+    </div>
+  </header>
+
+  <section id="nombre">
+    <header><span class="label">01 · Nombre</span><h2>Tres caminos</h2></header>
+    <div class="body">
+      <p class="muted">El nombre debe sonar serio, decirse fácil en español y no describir la app de forma literal. TrackGym describe la función, pero se confunde con cientos de apps parecidas.</p>
+      <div class="grid g3">
+        <article class="panel name pick">
+          <span class="pill on">Recomendado</span>
+          <span class="n">FERRO</span>
+          <p>Del latín <i>ferrum</i>, hierro. Evoca discos, barras y constancia sin decir «gym». Tiene cinco letras, dos sílabas y funciona en español e inglés.</p>
+          <ul class="plain muted"><li>Fácil de recordar y de escribir</li><li>Permite un símbolo propio (la F de barras)</li><li>Hay que buscarlo en el IMPI antes de registrarlo</li></ul>
+        </article>
+        <article class="panel name">
+          <span class="pill">Alternativa</span>
+          <span class="n">CARGA</span>
+          <p>Nombra el principio central del entrenamiento: la sobrecarga progresiva. Es directo y muy mexicano en su uso cotidiano.</p>
+          <ul class="plain muted"><li>Muy ligado a lo que hace la app</li><li>Palabra común: más difícil de registrar y de encontrar en buscadores</li></ul>
+        </article>
+        <article class="panel name">
+          <span class="pill">Continuidad</span>
+          <span class="n">TRACKGYM</span>
+          <p>Conservar el nombre actual y aplicarle esta misma identidad visual. Es la opción sin costo de cambio.</p>
+          <ul class="plain muted"><li>Cero migración para usuarios actuales</li><li>Genérico y en inglés: poca personalidad</li></ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="esencia">
+    <header><span class="label">02 · Esencia</span><h2>Qué es la marca</h2></header>
+    <div class="body">
+      <p style="font-size:1.25rem;line-height:1.5;max-width:44ch">Ferro es el cuaderno de entrenamiento de quien entrena en serio: registra cada serie con precisión y convierte los números en la siguiente decisión.</p>
+      <div class="grid g3">
+        <div class="panel"><span class="label">Atributo</span><h3>Serio</h3><p class="muted">Sin gritos ni frases motivacionales. La confianza viene de los datos.</p></div>
+        <div class="panel"><span class="label">Atributo</span><h3>Preciso</h3><p class="muted">Kilos, repeticiones y fechas exactos. Las cifras siempre en tipografía monoespaciada.</p></div>
+        <div class="panel"><span class="label">Atributo</span><h3>Sobrio</h3><p class="muted">Pocos colores, mucho espacio y un acento de latón que se usa con mesura.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="logo">
+    <header><span class="label">03 · Logotipo</span><h2>La F de barras</h2><p class="muted">El símbolo es una F hecha de dos barras con un disco al final de cada una. Se lee como letra y como barra olímpica.</p></header>
+    <div class="body">
+      <div class="grid g2">
+        <div class="stage dark"><div class="lock-h"><svg class="m" width="52" height="52" viewBox="0 0 32 32" style="color:#BE9B66" aria-hidden="true"><use href="#ferro"/></svg><span class="w">FERRO</span></div></div>
+        <div class="stage light"><div class="lock-h"><svg class="m" width="52" height="52" viewBox="0 0 32 32" aria-hidden="true"><use href="#ferro"/></svg><span class="w">FERRO</span></div></div>
+        <div class="stage brass"><div class="lock-v"><svg class="m" width="64" height="64" viewBox="0 0 32 32" aria-hidden="true"><use href="#ferro"/></svg><span class="w">FERRO</span></div></div>
+        <div class="stage dark"><div class="lock-v"><svg class="m" width="64" height="64" viewBox="0 0 32 32" style="color:#F4F1EC" aria-hidden="true"><use href="#ferro"/></svg><span class="w">FERRO</span></div></div>
+      </div>
+      <p class="caption">Versión horizontal para cabeceras y navegación; versión vertical para portadas, splash y redes. Símbolo en latón sobre carbón, en carbón sobre hueso o latón, y en hueso sobre carbón.</p>
+
+      <div class="grid g2">
+        <div class="construct">
+          <svg viewBox="0 0 32 32" role="img" aria-label="Retícula de construcción del símbolo">
+            <rect width="32" height="32" fill="#121110"/>
+            <g stroke="#2A2825" stroke-width="0.06">
+              <path d="M0 1h32M0 2h32M0 3h32M0 4h32M0 5h32M0 6h32M0 7h32M0 8h32M0 9h32M0 10h32M0 11h32M0 12h32M0 13h32M0 14h32M0 15h32M0 16h32M0 17h32M0 18h32M0 19h32M0 20h32M0 21h32M0 22h32M0 23h32M0 24h32M0 25h32M0 26h32M0 27h32M0 28h32M0 29h32M0 30h32M0 31h32"/>
+              <path d="M1 0v32M2 0v32M3 0v32M4 0v32M5 0v32M6 0v32M7 0v32M8 0v32M9 0v32M10 0v32M11 0v32M12 0v32M13 0v32M14 0v32M15 0v32M16 0v32M17 0v32M18 0v32M19 0v32M20 0v32M21 0v32M22 0v32M23 0v32M24 0v32M25 0v32M26 0v32M27 0v32M28 0v32M29 0v32M30 0v32M31 0v32"/>
+            </g>
+            <use href="#ferro" style="color:#BE9B66" opacity="0.92"/>
+            <g fill="none" stroke="#8FA58C" stroke-width="0.12" stroke-dasharray="0.4 0.3">
+              <rect x="3" y="1" width="25" height="29"/>
+            </g>
+          </svg>
+        </div>
+        <div class="panel" style="justify-content:center">
+          <span class="label">Construcción</span>
+          <ul class="plain">
+            <li>Retícula de 32 × 32. Barras de 4 unidades de alto; discos de 3.5 × 8.</li>
+            <li>Separación barra-disco de 1.5 unidades: es la firma del símbolo y no se rellena.</li>
+            <li>Área de respeto (línea punteada): 3 unidades alrededor del símbolo.</li>
+            <li>Tamaño mínimo: 16 px de alto en pantalla, 6 mm impreso.</li>
+            <li>Palabra FERRO en Inter Tight Semibold, espaciado de 0.22 em, siempre en mayúsculas.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div>
+        <span class="label">Ícono de app</span>
+        <div class="icons" style="margin-top:1rem">
+          <img src="brand/icon-512.png" width="128" height="128" alt="Ícono de Ferro a 128 px">
+          <img src="brand/icon-192.png" width="64" height="64" alt="Ícono de Ferro a 64 px">
+          <img src="brand/icon-192.png" width="40" height="40" alt="Ícono de Ferro a 40 px">
+          <img src="brand/icon-192.png" width="24" height="24" alt="Ícono de Ferro a 24 px">
+        </div>
+      </div>
+
+      <div>
+        <span class="label">Usos incorrectos</span>
+        <div class="grid g3" style="margin-top:1rem">
+          <div class="dont"><div class="stage dark"><svg width="56" height="56" viewBox="0 0 32 32" style="color:#BE9B66;transform:scaleX(1.5)" aria-hidden="true"><use href="#ferro"/></svg></div><p class="x" style="margin-top:.6rem">No deformar</p></div>
+          <div class="dont"><div class="stage dark"><svg width="56" height="56" viewBox="0 0 32 32" style="color:#3C78D8" aria-hidden="true"><use href="#ferro"/></svg></div><p class="x" style="margin-top:.6rem">No usar colores fuera de la paleta</p></div>
+          <div class="dont"><div class="stage dark"><svg width="56" height="56" viewBox="0 0 32 32" style="color:#BE9B66;filter:drop-shadow(0 0 8px #BE9B66)" aria-hidden="true"><use href="#ferro"/></svg></div><p class="x" style="margin-top:.6rem">No añadir brillos ni sombras</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="color">
+    <header><span class="label">04 · Color</span><h2>Carbón, piedra y latón</h2><p class="muted">La app es oscura por defecto: se usa en el gimnasio, con poca luz y el teléfono en la mano.</p></header>
+    <div class="body">
+      <div>
+        <span class="label">Base</span>
+        <div class="swatches" style="margin-top:1rem">
+          <div class="sw"><div class="chip" style="background:#121110;color:#9A948A">Fondo</div><div class="info"><b>Carbón</b><code>#121110</code></div></div>
+          <div class="sw"><div class="chip" style="background:#1A1917;color:#9A948A">Superficie</div><div class="info"><b>Carbón claro</b><code>#1A1917</code></div></div>
+          <div class="sw"><div class="chip" style="background:#3A3733;color:#D9D4CB">Bordes</div><div class="info"><b>Grafito</b><code>#3A3733</code></div></div>
+          <div class="sw"><div class="chip" style="background:#9A948A;color:#121110">Texto secundario</div><div class="info"><b>Piedra</b><code>#9A948A</code></div></div>
+          <div class="sw"><div class="chip" style="background:#F4F1EC;color:#6B665E">Texto principal</div><div class="info"><b>Hueso</b><code>#F4F1EC</code></div></div>
+          <div class="sw"><div class="chip" style="background:#BE9B66;color:#121110">Acento</div><div class="info"><b>Latón</b><code>#BE9B66</code></div></div>
+        </div>
+      </div>
+      <div>
+        <span class="label">Estados (recuperación y avisos)</span>
+        <div class="swatches" style="margin-top:1rem">
+          <div class="sw"><div class="chip" style="background:#8FA58C;color:#121110">Recuperado · éxito</div><div class="info"><b>Salvia</b><code>#8FA58C</code></div></div>
+          <div class="sw"><div class="chip" style="background:#CC8E4E;color:#121110">Recuperando · aviso</div><div class="info"><b>Ámbar</b><code>#CC8E4E</code></div></div>
+          <div class="sw"><div class="chip" style="background:#C9644D;color:#121110">Fatigado · error</div><div class="info"><b>Óxido</b><code>#C9644D</code></div></div>
+        </div>
+      </div>
+      <div class="panel">
+        <span class="label">Proporción de uso</span>
+        <div class="ratio" aria-label="Carbón 70%, piedra y hueso 20%, latón 7%, estados 3%">
+          <div style="flex:70;background:#121110;color:#9A948A">Carbón 70%</div>
+          <div style="flex:20;background:#F4F1EC;color:#121110">Hueso / piedra 20%</div>
+          <div style="flex:7;background:#BE9B66;color:#121110">7%</div>
+          <div style="flex:3;background:#8FA58C"></div>
+        </div>
+        <p class="muted">El latón marca lo importante: el botón principal, el elemento activo, el dato a mirar. Si aparece en todas partes, deja de significar algo.</p>
+      </div>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Combinación</th><th>Contraste</th><th>Uso</th></tr></thead>
+          <tbody>
+            <tr><td>Hueso sobre carbón</td><td>16.7 : 1</td><td>Texto principal</td></tr>
+            <tr><td>Piedra sobre carbón</td><td>6.3 : 1</td><td>Texto secundario, etiquetas</td></tr>
+            <tr><td>Latón sobre carbón</td><td>7.3 : 1</td><td>Iconos y texto destacado</td></tr>
+            <tr><td>Carbón sobre latón</td><td>7.3 : 1</td><td>Texto de botones principales</td></tr>
+            <tr><td>Carbón sobre óxido</td><td>4.9 : 1</td><td>Avisos de error (el blanco sobre óxido no llega a 4.5 : 1)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="tipografia">
+    <header><span class="label">05 · Tipografía</span><h2>Dos familias, cada una con su función</h2></header>
+    <div class="body">
+      <div class="grid g2">
+        <div class="panel"><span class="label">Texto e interfaz</span><span style="font:600 2.4rem/1 var(--display);letter-spacing:-0.02em">Inter Tight</span><p class="muted">Grotesca compacta y neutra. Pesos 400, 500, 600 y 700. Títulos en 600 con tracking ligeramente cerrado.</p></div>
+        <div class="panel"><span class="label">Cifras y datos</span><span style="font:500 2.2rem/1 var(--mono)">IBM Plex Mono</span><p class="muted">Para pesos, repeticiones, cronómetros y fechas. Los dígitos ocupan el mismo ancho y se alinean en columna.</p></div>
+      </div>
+      <div class="specimen">
+        <div class="spec-row"><span class="label">Display · 600</span><span style="font:600 clamp(1.8rem,4vw,2.6rem)/1.1 var(--display);letter-spacing:-0.02em">Resumen de progreso</span></div>
+        <div class="spec-row"><span class="label">Título · 600</span><span style="font:600 1.25rem/1.3 var(--display)">Estado de recuperación · últimas 72 h</span></div>
+        <div class="spec-row"><span class="label">Cuerpo · 400</span><span>Intenta sacar 10 repeticiones con 80 kg antes de subir la carga.</span></div>
+        <div class="spec-row"><span class="label">Etiqueta · 600</span><span style="font:600 .72rem/1 var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)">Tiempo promedio</span></div>
+        <div class="spec-row"><span class="label">Cifra · Mono</span><span class="big-num">102.5 <small>kg × 8</small></span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="voz">
+    <header><span class="label">06 · Voz</span><h2>Cómo habla Ferro</h2><p class="muted">Como un buen entrenador: corto, concreto y con números.</p></header>
+    <div class="body">
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Situación</th><th>Así sí</th><th>Así no</th></tr></thead>
+          <tbody>
+            <tr><td>Guardar entrenamiento</td><td>Entrenamiento guardado</td><td class="no">✅ ¡¡Brutal!! Sesión guardada 💪🔥</td></tr>
+            <tr><td>Sugerencia de carga</td><td>Sube a 102.5 kg y apunta a 6–8 reps</td><td class="no">¡Eres una máquina, rompe tus límites!</td></tr>
+            <tr><td>Error de red</td><td>Guardado en este dispositivo. No se pudo sincronizar con la nube.</td><td class="no">Ups, algo salió mal 😕</td></tr>
+            <tr><td>Estado vacío</td><td>Registra tu primer entrenamiento para ver tu progreso.</td><td class="no">¡Aquí no hay nada todavía!</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul class="plain muted">
+        <li>Tutea al usuario. Español de México, sin anglicismos innecesarios; «drop set» y «1RM» se mantienen porque así se dicen en el gimnasio.</li>
+        <li>Sin emojis en la interfaz. Los iconos lineales (Phosphor) hacen ese trabajo.</li>
+        <li>Unidades siempre visibles: kg o lbs, reps, min.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="interfaz">
+    <header><span class="label">07 · Interfaz</span><h2>Piezas básicas</h2><p class="muted">Ya aplicadas en la app. Los tokens están en la configuración de Tailwind de <code>index.html</code>.</p></header>
+    <div class="body">
+      <div class="ui-demo">
+        <div class="row"><button class="btn p" type="button">Guardar ejercicio</button><button class="btn s" type="button">Finalizar</button><button class="btn g" type="button">Descargar historial</button></div>
+        <div class="row"><div class="tile"><div class="l">Tiempo promedio</div><div class="v">58 min</div></div><div class="tile"><div class="l">Sesiones totales</div><div class="v">42</div></div></div>
+        <div class="row"><span class="set">#1 8 × <b>80</b> kg</span><span class="set">#2 8 × <b>80</b> kg</span><span class="set ds">DS 12 × 60 kg</span></div>
+        <div class="row"><span class="rec ok">Pecho · Recuperado</span><span class="rec mid">Espalda · Recuperando</span><span class="rec bad">Pierna · Fatigado</span></div>
+      </div>
+      <ul class="plain muted">
+        <li>Superficies sólidas con un filo de 1 px al 7 % de opacidad. Sin vidrio esmerilado ni degradados.</li>
+        <li>Radios: 12 px en tarjetas y campos, 8 px en chips. Un solo botón principal (latón) por pantalla.</li>
+        <li>Campos numéricos con teclado numérico en el teléfono y sin flechas de incremento.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="aplicacion">
+    <header><span class="label">08 · Aplicación</span><h2>La app con la nueva identidad</h2></header>
+    <div class="body">
+      <div class="shots">
+        <img src="img/10-escritorio.png" alt="Dashboard de Ferro en escritorio">
+        <img src="img/02-dashboard.png" alt="Dashboard de Ferro en el teléfono">
+      </div>
+      <div class="panel">
+        <span class="label">Archivos en el repositorio</span>
+        <ul class="plain">
+          <li><code>assets/brand/mark.svg</code>: símbolo en color de texto actual, para incrustar</li>
+          <li><code>assets/brand/app-icon.svg</code>: ícono de app y favicon</li>
+          <li><code>assets/brand/icon-192.png</code>, <code>icon-512.png</code>, <code>apple-touch-icon.png</code>: para instalar en el teléfono</li>
+          <li><code>manifest.webmanifest</code>: nombre, colores e íconos de la app instalable</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer><span>Ferro · propuesta de identidad v1</span><span>Los nombres propuestos requieren búsqueda de marca antes de registrarse.</span></footer>
+</div>

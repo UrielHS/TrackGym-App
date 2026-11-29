@@ -14,6 +14,14 @@ import {
 
 let progressChartInstance = null;
 let volumeChartInstance = null;
+let toastTimer = null;
+
+const TOAST_STYLES = {
+    error: 'bg-danger text-darker',
+    info: 'bg-card text-white border border-gray-700',
+    warning: 'bg-warning text-darker',
+    success: 'bg-accent text-darker'
+};
 
 export class UI {
     /**
@@ -27,12 +35,14 @@ export class UI {
         if (!toast || !toastMsg) return;
 
         toastMsg.innerText = message;
-        toast.className = `fixed top-4 right-4 text-white px-4 py-2.5 rounded-xl shadow-2xl transform transition-all duration-300 z-50 flex items-center font-medium ${
-            type === 'error' ? 'bg-red-600' : type === 'info' ? 'bg-primary' : 'bg-accent'
+        toast.className = `pointer-events-none fixed top-4 right-4 left-4 md:left-auto md:max-w-sm px-4 py-2.5 rounded-xl shadow-2xl transform transition-all duration-300 z-[60] flex items-center font-medium text-sm ${
+            TOAST_STYLES[type] || TOAST_STYLES.success
         }`;
 
         toast.style.transform = 'translateY(0)';
-        setTimeout(() => {
+        // Reiniciar el temporizador para que un toast nuevo no se oculte antes de tiempo
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
             toast.style.transform = 'translateY(-150%)';
         }, 3200);
     }
@@ -69,12 +79,11 @@ export class UI {
             loader.id = 'globalAppLoader';
             loader.className = 'fixed inset-0 z-[100] bg-darker flex flex-col items-center justify-center';
             loader.innerHTML = `
-                <div class="flex items-center space-x-3 mb-4 animate-pulse">
-                    <i class="ph-fill ph-barbell text-5xl text-primary"></i>
-                    <h1 class="text-3xl font-bold tracking-wider text-white">Track<span class="text-primary">Gym</span></h1>
+                <div class="flex items-center gap-3 mb-6">
+                    <svg class="w-10 h-10 text-primary" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="4.5" height="21" rx="0.75"/><rect x="6" y="6" width="14" height="4" rx="0.75"/><rect x="21.5" y="4" width="3.5" height="8" rx="0.75"/><rect x="6" y="15" width="9" height="4" rx="0.75"/><rect x="16.5" y="13" width="3.5" height="8" rx="0.75"/></svg><h1 class="text-2xl font-semibold tracking-[0.22em] text-gray-50">FERRO</h1>
                 </div>
-                <div class="w-10 h-10 border-4 border-gray-800 border-t-primary rounded-full animate-spin mb-3"></div>
-                <p class="text-sm text-gray-400 font-medium">Validando sesión segura...</p>
+                <div class="w-40 h-px bg-gray-800 overflow-hidden relative mb-3"><div class="absolute inset-y-0 left-0 w-1/3 bg-primary animate-pulse"></div></div>
+                <p class="text-xs text-gray-400 tracking-widest uppercase">Validando sesión</p>
             `;
             document.body.appendChild(loader);
         } else if (loader && !show) {
@@ -90,12 +99,23 @@ export class UI {
      */
     static renderAuthNavbar(user, profile) {
         const container = document.getElementById('navUserSection');
+        const mobile = document.getElementById('mobileAuthTrigger');
+        if (mobile) {
+            mobile.innerHTML = user ? `
+                <button id="btnMobileSignOut" class="text-xs bg-card hover:bg-gray-800 text-gray-200 px-3 py-1.5 rounded-lg border border-gray-700 flex items-center max-w-[11rem]" title="Cerrar sesión">
+                    <span class="truncate mr-1.5">${escapeHTML(profile?.display_name || user.user_metadata?.display_name || (user.email || '').split('@')[0])}</span>
+                    <i class="ph ph-sign-out flex-shrink-0"></i>
+                </button>` : `
+                <button id="btnMobileOpenAuth" class="text-xs bg-card hover:bg-gray-800 text-gray-200 px-3 py-1.5 rounded-lg border border-gray-700 flex items-center">
+                    <i class="ph ph-user mr-1"></i> Entrar
+                </button>`;
+        }
         if (!container) return;
 
         if (user) {
-            const displayName = profile?.display_name || user.user_metadata?.display_name || user.email.split('@')[0];
+            const displayName = profile?.display_name || user.user_metadata?.display_name || (user.email || '').split('@')[0] || 'Atleta';
             const initials = displayName.slice(0, 2).toUpperCase();
-            const email = user.email;
+            const email = user.email || '';
 
             container.innerHTML = `
                 <div class="flex items-center justify-between p-3 bg-darker rounded-xl border border-gray-800 w-full">
@@ -108,14 +128,14 @@ export class UI {
                             <p class="text-[10px] text-gray-400 truncate" title="${escapeHTML(email)}">${escapeHTML(email)}</p>
                         </div>
                     </div>
-                    <button id="btnNavbarSignOut" class="text-gray-400 hover:text-red-400 p-2 rounded-lg hover:bg-red-500/10 transition-colors" title="Cerrar Sesión">
+                    <button id="btnNavbarSignOut" class="text-gray-400 hover:text-danger p-2 rounded-lg hover:bg-danger/10 transition-colors" title="Cerrar Sesión">
                         <i class="ph ph-sign-out text-lg"></i>
                     </button>
                 </div>
             `;
         } else {
             container.innerHTML = `
-                <button id="btnNavbarOpenAuth" class="w-full bg-primary hover:bg-blue-600 text-white font-bold py-2.5 px-4 rounded-xl transition-colors flex items-center justify-center text-sm shadow-lg shadow-primary/20">
+                <button id="btnNavbarOpenAuth" class="w-full bg-primary hover:bg-primary-600 text-darker font-bold py-2.5 px-4 rounded-xl transition-colors flex items-center justify-center text-sm shadow-lg shadow-primary/20">
                     <i class="ph ph-sign-in mr-2 text-lg"></i> Iniciar Sesión
                 </button>
             `;
@@ -252,11 +272,11 @@ export class UI {
                     {
                         label: '1RM Estimado (Epley kg)',
                         data: oneRmData,
-                        borderColor: '#3b82f6',
-                        backgroundColor: 'rgba(59, 130, 246, 0.12)',
+                        borderColor: '#BE9B66',
+                        backgroundColor: 'rgba(190, 155, 102, 0.12)',
                         borderWidth: 3,
-                        pointBackgroundColor: '#3b82f6',
-                        pointBorderColor: '#ffffff',
+                        pointBackgroundColor: '#BE9B66',
+                        pointBorderColor: '#121110',
                         pointBorderWidth: 2,
                         pointRadius: 5,
                         pointHoverRadius: 7,
@@ -266,12 +286,12 @@ export class UI {
                     {
                         label: 'Carga Máxima Real (kg)',
                         data: maxWeightData,
-                        borderColor: '#10b981',
+                        borderColor: '#8FA58C',
                         backgroundColor: 'transparent',
                         borderWidth: 2,
                         borderDash: [5, 4],
-                        pointBackgroundColor: '#10b981',
-                        pointBorderColor: '#ffffff',
+                        pointBackgroundColor: '#8FA58C',
+                        pointBorderColor: '#121110',
                         pointBorderWidth: 2,
                         pointRadius: 4,
                         pointHoverRadius: 6,
@@ -286,10 +306,10 @@ export class UI {
                 plugins: {
                     legend: {
                         display: true,
-                        labels: { color: '#9ca3af', boxWidth: 12, usePointStyle: true }
+                        labels: { color: '#9A948A', boxWidth: 12, usePointStyle: true }
                     },
                     tooltip: {
-                        backgroundColor: 'rgba(20, 20, 20, 0.95)',
+                        backgroundColor: 'rgba(18, 17, 16, 0.96)',
                         titleFont: { size: 13, weight: 'bold' },
                         bodyFont: { size: 13 },
                         padding: 12,
@@ -301,12 +321,12 @@ export class UI {
                 scales: {
                     y: {
                         beginAtZero: false,
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                        ticks: { color: '#9ca3af', callback: v => `${v} kg` }
+                        grid: { color: 'rgba(244, 241, 236, 0.06)' },
+                        ticks: { color: '#9A948A', callback: v => `${v} kg` }
                     },
                     x: {
                         grid: { display: false },
-                        ticks: { color: '#9ca3af' }
+                        ticks: { color: '#9A948A' }
                     }
                 }
             }
@@ -339,7 +359,7 @@ export class UI {
                 datasets: [{
                     label: `Series efectivas (${startDateStr} al ${endDateStr})`,
                     data: MUSCLE_GROUPS.map(m => counts[m] || 0),
-                    backgroundColor: '#10b981',
+                    backgroundColor: '#8FA58C',
                     borderRadius: 6
                 }]
             },
@@ -349,22 +369,22 @@ export class UI {
                 plugins: {
                     legend: {
                         display: true,
-                        labels: { color: '#9ca3af', boxWidth: 12 }
+                        labels: { color: '#9A948A', boxWidth: 12 }
                     },
                     tooltip: {
-                        backgroundColor: 'rgba(20, 20, 20, 0.95)',
+                        backgroundColor: 'rgba(18, 17, 16, 0.96)',
                         padding: 10
                     }
                 },
                 scales: {
                     y: {
                         beginAtZero: true,
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                        ticks: { color: '#9ca3af', stepSize: 2 }
+                        grid: { color: 'rgba(244, 241, 236, 0.06)' },
+                        ticks: { color: '#9A948A', stepSize: 2 }
                     },
                     x: {
                         grid: { display: false },
-                        ticks: { color: '#9ca3af' }
+                        ticks: { color: '#9A948A' }
                     }
                 }
             }
@@ -427,6 +447,7 @@ export class UI {
 
         sorted.forEach(session => {
             const dateObj = new Date(session.date + 'T00:00:00');
+            const safeDate = escapeHTML(session.date);
             const formattedDate = dateObj.toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
             const visibleExercises = (session.exercises || []).filter(ex => {
@@ -438,11 +459,11 @@ export class UI {
             if (visibleExercises.length > 0) {
                 visibleCount++;
                 const durationBadge = session.duration ? `
-                    <span class="text-xs bg-gray-800 text-gray-300 px-2.5 py-1 rounded-full border border-gray-700 flex items-center gap-1 cursor-pointer hover:border-gray-500" onclick="window.appHandler.editDuration('${session.date}')" title="Editar tiempo">
+                    <span class="text-xs bg-gray-800 text-gray-300 px-2.5 py-1 rounded-full border border-gray-700 flex items-center gap-1 cursor-pointer hover:border-gray-500" onclick="window.appHandler.editDuration('${safeDate}')" title="Editar tiempo">
                         <i class="ph ph-clock"></i> ${escapeHTML(session.duration)}
                     </span>
                 ` : `
-                    <button onclick="window.appHandler.editDuration('${session.date}')" class="text-xs text-gray-500 hover:text-gray-300 transition-colors flex items-center gap-1">
+                    <button onclick="window.appHandler.editDuration('${safeDate}')" class="text-xs text-gray-500 hover:text-gray-300 transition-colors flex items-center gap-1">
                         <i class="ph ph-plus-circle"></i> Tiempo
                     </button>
                 `;
@@ -452,13 +473,13 @@ export class UI {
                         <div class="flex flex-wrap justify-between items-center pb-4 mb-4 border-b border-gray-800 gap-2">
                             <div class="flex items-center gap-3">
                                 <h3 class="text-lg font-bold text-white capitalize">${escapeHTML(formattedDate)}</h3>
-                                <button onclick="window.appHandler.openEditDateModal('${session.date}')" class="text-gray-500 hover:text-primary transition-colors text-sm" title="Cambiar fecha">
+                                <button onclick="window.appHandler.openEditDateModal('${safeDate}')" class="text-gray-500 hover:text-primary transition-colors text-sm" title="Cambiar fecha">
                                     <i class="ph ph-pencil-simple"></i>
                                 </button>
                             </div>
                             <div class="flex items-center gap-2">
                                 ${durationBadge}
-                                <button onclick="window.appHandler.deleteSession('${session.date}')" class="text-gray-500 hover:text-red-400 transition-colors p-1" title="Eliminar sesión completa">
+                                <button onclick="window.appHandler.deleteSession('${safeDate}')" class="text-gray-500 hover:text-danger transition-colors p-1" title="Eliminar sesión completa">
                                     <i class="ph ph-trash text-lg"></i>
                                 </button>
                             </div>
@@ -476,10 +497,10 @@ export class UI {
                                     <h4 class="text-base font-bold text-white mt-1">${escapeHTML(ex.name)}</h4>
                                 </div>
                                 <div class="flex items-center gap-2">
-                                    <button onclick="window.appHandler.openEditExerciseModal('${session.date}', ${originalIdx})" class="text-gray-400 hover:text-primary p-1" title="Editar">
+                                    <button onclick="window.appHandler.openEditExerciseModal('${safeDate}', ${originalIdx})" class="text-gray-400 hover:text-primary p-1" title="Editar">
                                         <i class="ph ph-pencil-simple text-base"></i>
                                     </button>
-                                    <button onclick="window.appHandler.deleteExercise('${session.date}', ${originalIdx})" class="text-gray-400 hover:text-red-400 p-1" title="Eliminar">
+                                    <button onclick="window.appHandler.deleteExercise('${safeDate}', ${originalIdx})" class="text-gray-400 hover:text-danger p-1" title="Eliminar">
                                         <i class="ph ph-trash text-base"></i>
                                     </button>
                                 </div>
@@ -492,7 +513,7 @@ export class UI {
                         const isDS = Boolean(set.isDropSet);
                         html += `
                             <div class="text-xs px-2.5 py-1 rounded-lg border ${
-                                isDS ? 'bg-emerald-950/30 border-accent/40 text-accent font-semibold' : 'bg-gray-800/80 border-gray-700 text-gray-200'
+                                isDS ? 'bg-accent/10 border-accent/40 text-accent font-semibold' : 'bg-gray-800/80 border-gray-700 text-gray-200'
                             }">
                                 ${isDS ? '<span class="text-[10px] font-bold mr-1">DS:</span>' : ''}${set.reps} reps × ${set.weight} ${escapeHTML(set.unit || 'kg')}
                             </div>
@@ -559,7 +580,7 @@ export class UI {
                                     <button onclick="window.appHandler.openEditRoutineModal('${ex.id}')" class="text-gray-400 hover:text-primary p-1" title="Editar">
                                         <i class="ph ph-pencil-simple"></i>
                                     </button>
-                                    <button onclick="window.appHandler.archiveRoutineExercise('${ex.id}')" class="text-gray-400 hover:text-yellow-400 p-1" title="Archivar">
+                                    <button onclick="window.appHandler.archiveRoutineExercise('${ex.id}')" class="text-gray-400 hover:text-warning p-1" title="Archivar">
                                         <i class="ph ph-archive"></i>
                                     </button>
                                 </div>
@@ -584,7 +605,7 @@ export class UI {
                             <button onclick="window.appHandler.restoreRoutineExercise('${ex.id}')" class="text-xs bg-gray-800 hover:bg-gray-700 text-gray-300 px-3 py-1.5 rounded-lg border border-gray-700">
                                 <i class="ph ph-arrow-counter-clockwise mr-1"></i> Restaurar
                             </button>
-                            <button onclick="window.appHandler.deleteArchivedRoutineExercise('${ex.id}')" class="text-gray-400 hover:text-red-400 p-1.5" title="Eliminar definitivamente">
+                            <button onclick="window.appHandler.deleteArchivedRoutineExercise('${ex.id}')" class="text-gray-400 hover:text-danger p-1.5" title="Eliminar definitivamente">
                                 <i class="ph ph-trash"></i>
                             </button>
                         </div>

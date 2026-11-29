@@ -92,7 +92,7 @@ export class AuthService {
             .from('profiles')
             .select('*')
             .eq('id', userId)
-            .single();
+            .maybeSingle();
 
         if (error) {
             console.warn("No se pudo obtener el perfil de usuario:", error.message);

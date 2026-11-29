@@ -169,6 +169,10 @@ export function getExerciseProgressData(sessions, exerciseName) {
  * @param {Array} sessions 
  * @returns {{counts: object, startDateStr: string, endDateStr: string}}
  */
+function toLocalISODate(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function calculateWeeklyVolume(sessions) {
     const counts = { 'Pecho': 0, 'Espalda': 0, 'Hombro': 0, 'Pierna': 0, 'Bicep': 0, 'Tricep': 0 };
 
@@ -177,14 +181,14 @@ export function calculateWeeklyVolume(sessions) {
         const start = new Date(now.getTime() - (6 * 24 * 60 * 60 * 1000));
         return {
             counts,
-            startDateStr: start.toISOString().split('T')[0],
-            endDateStr: now.toISOString().split('T')[0]
+            startDateStr: toLocalISODate(start),
+            endDateStr: toLocalISODate(now)
         };
     }
 
     // Identificar fecha más reciente registrada
     const dates = sessions.map(s => s.date).filter(Boolean).sort();
-    const latestRecordedDateStr = dates[dates.length - 1] || new Date().toISOString().split('T')[0];
+    const latestRecordedDateStr = dates[dates.length - 1] || toLocalISODate(new Date());
     const latestRecordedDate = new Date(latestRecordedDateStr + 'T00:00:00');
     const today = new Date();
 
@@ -192,8 +196,8 @@ export function calculateWeeklyVolume(sessions) {
     const anchorDate = (today - latestRecordedDate) < (7 * 24 * 60 * 60 * 1000) ? today : latestRecordedDate;
     const sevenDaysBefore = new Date(anchorDate.getTime() - (6 * 24 * 60 * 60 * 1000));
 
-    const startStr = sevenDaysBefore.toISOString().split('T')[0];
-    const endStr = anchorDate.toISOString().split('T')[0];
+    const startStr = toLocalISODate(sevenDaysBefore);
+    const endStr = toLocalISODate(anchorDate);
 
     sessions.forEach(session => {
         if (session.date >= startStr && session.date <= endStr) {
@@ -245,13 +249,13 @@ export function calculateMuscleRecovery(sessions) {
             hoursAgo = Math.max(0, (now - lastDate) / (1000 * 60 * 60));
             if (hoursAgo < 48) {
                 status = 'Fatigado';
-                colorClass = 'bg-red-900/30 text-red-400 border-red-800';
+                colorClass = 'bg-danger/10 text-danger border-danger/40';
             } else if (hoursAgo < 72) {
                 status = 'Recuperando';
-                colorClass = 'bg-yellow-900/30 text-yellow-400 border-yellow-800';
+                colorClass = 'bg-warning/10 text-warning border-warning/40';
             } else {
                 status = 'Recuperado';
-                colorClass = 'bg-green-900/30 text-green-400 border-green-800';
+                colorClass = 'bg-accent/10 text-accent border-accent/40';
             }
         }
 
@@ -315,7 +319,7 @@ export function generateProgressiveOverloadSuggestions(sessions) {
                 icon = 'ph-arrows-left-right';
             } else {
                 suggestionText = `Carga pesada. Mantén <b>${maxWeightRounded} kg</b> y perfecciona la técnica hasta 8 reps limpias.`;
-                suggestionColor = 'text-yellow-500';
+                suggestionColor = 'text-warning';
                 icon = 'ph-shield-check';
             }
 
