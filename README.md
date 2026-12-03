@@ -46,6 +46,14 @@ La prueba E2E sustituye el CDN de supabase-js por un cliente en memoria (`tests/
 
 [`supabase/seed_admin_account.sql`](supabase/seed_admin_account.sql) crea una cuenta con contraseña escrita en el propio script. Si ya lo ejecutaste, **cambia esa contraseña** en Supabase: estuvo publicada en el repositorio y en la app.
 
+### Superadmin, buzón y cierre de acceso anónimo
+
+1. Vuelve a ejecutar `supabase/migration.sql` (la versión anterior fallaba por un error de sintaxis) y después [`supabase/admin_y_buzon.sql`](supabase/admin_y_buzon.sql). Elimina políticas antiguas permisivas, recrea "cada quien lo suyo" y agrega métricas de uso y buzón. La app funciona sin él, pero sin esas secciones.
+2. Pon tu correo en [`supabase/hacer_superadmin.sql`](supabase/hacer_superadmin.sql) y ejecútalo.
+3. Vuelve a abrir la app: aparece **Superadmin** (en el celular, dentro de Ajustes).
+
+El rol vive en `app_admins`, sin escritura desde la app. El superadmin ve correo, actividad y conteos; no pesos ni notas.
+
 ## Vercel
 
 1. Importa el repositorio en Vercel.

@@ -308,7 +308,7 @@ BEGIN
         RAISE NOTICE '⚠️ AVISO IMPORTANTE:';
         RAISE NOTICE 'El TARGET_USER_ID (%) no existe en auth.users.', TARGET_USER_ID;
         RAISE NOTICE 'Por favor regístrate en la app o ve a Supabase > Auth > Users para obtener tu UUID';
-        RAISE NOTICE 'y re-ejecuta este bloque DO $$ para vincular los datos históricos.';
+        RAISE NOTICE 'y re-ejecuta este bloque DO para vincular los datos históricos.';
         RAISE NOTICE 'Los datos existentes se mantuvieron INTACTOS y seguros.';
         RAISE NOTICE '--------------------------------------------------------------------------------';
     ELSE

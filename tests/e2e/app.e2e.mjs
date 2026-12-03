@@ -349,6 +349,56 @@ await step('Vista móvil: barra superior permite cerrar sesión', async () => {
     assert(await page.$('#btnMobileOpenAuth'), 'No se actualizó la barra móvil');
 });
 
+await step('Olvidé mi contraseña: pide correo y solicita el enlace', async () => {
+    await page.evaluate(() => { document.getElementById('loginEmail').value = ''; });
+    await page.click('#btnForgotPassword');
+    assert(await visible('#loginErrorBox'), 'No pidió el correo');
+    await typeInto('#loginEmail', 'atleta@test.com');
+    await page.click('#btnForgotPassword');
+    await page.waitForSelector('#forgotMessage:not(.hidden)', { timeout: 3000 });
+    const r = await page.evaluate(() => window.__mockReset);
+    assert(r[0] === 'atleta@test.com' && r[1] === BASE, 'Solicitud: ' + r);
+});
+
+await step('Cerrar sesión sin señal conserva lo pendiente solo para esa cuenta', async () => {
+    const login = async (mail, pass) => {
+        await page.evaluate(() => window.appHandler.switchAuthTab('login'));
+        await typeInto('#loginEmail', mail);
+        await typeInto('#loginPassword', pass);
+        await page.click('#btnLoginSubmit');
+        await page.waitForSelector('#authModal.hidden', { timeout: 5000 });
+        await wait(500);
+    };
+    const cloud = () => page.evaluate(() => window.__mockDb.gym_sessions.find(s => s.date === '2026-01-15').duration);
+    await login('atleta@test.com', 'secreta1');
+    const original = await cloud();
+    promptAnswer = '33:33';
+    await page.evaluate(() => { window.__mockFailNext = 1; window.appHandler.editDuration('2026-01-15'); });
+    await wait(300);
+    // Se cae también el reintento, y queda un entrenamiento en curso
+    await page.evaluate(() => { window.startWorkout(); window.__mockFailNext = 1; return window.appHandler.handleSignOut(); });
+    await page.waitForSelector('#authModal:not(.hidden)', { timeout: 5000 });
+    await wait(200);
+    assert((await cloud()) === original, 'No debía haberse subido');
+    // Otra cuenta no ve nada de lo pendiente
+    await page.evaluate(() => { window.__mockFailNext = 0; window.appHandler.switchAuthTab('signup'); });
+    for (const [s, v] of [['#signupName', 'Otra'], ['#signupEmail', 'otra@test.com'], ['#signupPassword', 'secreta2'], ['#signupConfirmPassword', 'secreta2']]) await typeInto(s, v);
+    await page.click('#btnSignupSubmit');
+    await page.waitForSelector('#authModal.hidden', { timeout: 5000 });
+    await wait(500);
+    const leak = await page.evaluate(() => [localStorage.getItem('hypertrack_pending_sync'), localStorage.getItem('hypertrack_active_workout'), localStorage.getItem('hypertrack_gymData')].join());
+    assert(leak === ',,[]', 'Datos de otra cuenta visibles: ' + leak);
+    await page.evaluate(() => window.appHandler.handleSignOut());
+    await page.waitForSelector('#authModal:not(.hidden)', { timeout: 5000 });
+    await login('atleta@test.com', 'secreta1');
+    assert((await cloud()) === '33:33', 'No se recuperó lo pendiente: ' + (await cloud()));
+    assert(await page.evaluate(() => !!localStorage.getItem('hypertrack_active_workout')), 'Se perdió el entrenamiento en curso');
+    await page.evaluate(() => window.finishWorkout());
+    await page.evaluate(() => window.appHandler.handleSignOut());
+    await page.waitForSelector('#authModal:not(.hidden)', { timeout: 5000 });
+    pageErrors.splice(0, pageErrors.length, ...pageErrors.filter(e => !/sincronizar|guardando sesión/i.test(e)));
+});
+
 await step('Iniciar sesión de nuevo recupera los datos de la nube', async () => {
     await page.setViewport({ width: 1280, height: 900 });
     await page.evaluate(() => window.appHandler.switchAuthTab('login'));
@@ -364,6 +414,150 @@ await step('Iniciar sesión de nuevo recupera los datos de la nube', async () =>
     await tab('dashboard');
     await page.screenshot({ path: SHOTS + 'desktop-dashboard.png' });
     assert((await text('#totalSessionsStat')) === '2', 'Sesiones tras login: ' + (await text('#totalSessionsStat')));
+});
+
+await step('Grupo muscular: no se hereda, se respeta el elegido y se puede reclasificar', async () => {
+    await tab('add');
+    const muscle = () => page.$eval('#inputMuscle', el => el.value);
+    await page.click('#suggestionsList [data-suggest-name]');
+    assert((await muscle()) === 'Pecho', 'El chip no propuso Pecho');
+    await page.evaluate(() => { document.getElementById('setsContainer').innerHTML = ''; window.addSetRow(); });
+    await fillSet('#setsContainer', 0, 8, 50);
+    await page.click('#addExerciseForm button[type=submit]');
+    await wait(200);
+    assert((await muscle()) === '', 'El siguiente ejercicio heredó el grupo: ' + (await muscle()));
+    await page.select('#inputMuscle', 'Hombro');
+    await page.click('#suggestionsList [data-suggest-name]');
+    assert((await muscle()) === 'Hombro', 'La rutina pisó el grupo elegido');
+    assert(await visible('#muscleHint'), 'No avisó que el grupo no coincide');
+    await page.click('#btnUseKnownMuscle');
+    assert((await muscle()) === 'Pecho', 'Usar grupo conocido');
+    await page.select('#inputMuscle', 'Hombro');
+    await page.click('#btnReclassify');
+    await wait(400);
+    const r = await page.evaluate(() => [window.__mockDb.gym_routines[0].data.active[0].muscle,
+        ...window.__mockDb.gym_sessions.flatMap(s => s.exercises).filter(e => e.name.includes('Neil')).map(e => e.muscle)]);
+    assert(r.length > 1 && r.every(m => m === 'Hombro'), 'Reclasificación: ' + r);
+    assert(!(await visible('#muscleHint')), 'El aviso sigue visible');
+});
+
+await step('Historial: se puede corregir el grupo muscular de un registro', async () => {
+    await page.evaluate(() => window.finishWorkout());
+    await wait(400);
+    const todayMuscles = await page.evaluate(() => window.__mockDb.gym_sessions.flatMap(s => s.exercises).filter(e => e.name.includes('Neil')).map(e => e.muscle).join());
+    assert(!todayMuscles.includes('Pecho'), 'El entrenamiento en curso conservó el grupo viejo: ' + todayMuscles);
+    const date = await page.evaluate(() => window.__mockDb.gym_sessions.find(s => s.exercises.some(e => e.name === 'Sentadilla')).date);
+    await page.evaluate(d => window.appHandler.openEditExerciseModal(d, 0), date);
+    await page.select('#editExerciseMuscle', 'Espalda');
+    await page.evaluate(() => window.saveEditExercise());
+    await wait(300);
+    const m = await page.evaluate(d => window.__mockDb.gym_sessions.find(s => s.date === d).exercises[0].muscle, date);
+    assert(m === 'Espalda', 'Grupo: ' + m);
+});
+
+await step('Revisor: detecta, unifica, falla sin perder datos y deshace', async () => {
+    await tab('add');
+    for (const [n, g] of [['Curl con mancuerna', 'Bicep'], ['curl mancuernas', 'Pecho']]) {
+        await typeInto('#inputName', n);
+        await page.select('#inputMuscle', g);
+        await fillSet('#setsContainer', 0, 10, 12);
+        await page.click('#addExerciseForm button[type=submit]');
+        await wait(150);
+    }
+    await page.evaluate(() => window.finishWorkout());
+    await wait(400);
+    await tab('settings');
+    const names = () => page.evaluate(() => window.__mockDb.gym_sessions.flatMap(s => s.exercises).filter(e => /curl/i.test(e.name)).map(e => `${e.name}/${e.muscle}/${e.sets.length}`).join());
+    const before = await names();
+    const apply = () => page.evaluate(() => {
+        const box = [...document.querySelectorAll('article[data-review-keys]')].find(b => /curl/.test(b.dataset.reviewKeys) && JSON.parse(b.dataset.reviewKeys).length === 2);
+        box.querySelector('.rv-name').value = 'Curl con mancuerna';
+        box.querySelector('.rv-muscle').value = 'Bicep';
+        box.querySelector('[data-review-apply]').click();
+    });
+    await page.evaluate(() => { window.__mockFailNext = 1; });
+    await apply();
+    await wait(400);
+    assert((await names()) === before, 'Un fallo modificó datos');
+    pageErrors.splice(0, pageErrors.length, ...pageErrors.filter(e => !/sincronizando sesiones|No se pudo guardar el cambio/i.test(e)));
+    await page.screenshot({ path: SHOTS + 'review.png' });
+    await apply();
+    await wait(400);
+    assert((await names()) === 'Curl con mancuerna/Bicep/2', 'Unificado: ' + (await names()));
+    await page.click('[data-review-undo]');
+    await wait(400);
+    assert((await names()) === before, 'Deshacer: ' + (await names()));
+});
+
+await step('Superadmin: un usuario normal no lo ve ni puede abrirlo', async () => {
+    assert(!(await visible('[data-target="admin"]')), 'Botón visible para usuario normal');
+    await tab('admin');
+    assert((await text('#adminUsers')).includes('solo para el superadmin'), 'Panel accesible');
+});
+
+await step('Buzón: enviar historia de usuario (texto escapado)', async () => {
+    await tab('feedback');
+    await typeInto('#fbAs', 'atleta');
+    await typeInto('#fbWant', '<img src=x onerror=alert(1)> vibración');
+    await typeInto('#fbSo', 'no mirar la pantalla');
+    await page.click('#btnFeedbackSubmit');
+    await wait(300);
+    assert((await text('#feedbackList')).includes('<img src=x'), 'No aparece la historia');
+    assert(!(await page.$('#feedbackList img')), 'HTML sin escapar');
+});
+
+await step('Superadmin: ve usuarios, uso y responde el buzón', async () => {
+    await page.evaluate(() => {
+        window.__mockDb.admins.push(window.__mockDb.profiles[0].id);
+        window.__mockSimulateRefocus(); // persiste el mock
+    });
+    await page.reload({ waitUntil: 'networkidle2' });
+    await page.waitForSelector('#btnNavbarSignOut', { timeout: 8000 });
+    await wait(500);
+    assert(await visible('[data-target="admin"]'), 'El superadmin no ve su pestaña');
+    await tab('admin');
+    await wait(200);
+    assert((await text('#adminUsers')).includes('atleta@test.com'), 'Sin usuarios');
+    assert((await text('#adminUsage')).includes('Guardar entrenamiento'), 'Sin uso: ' + (await text('#adminUsage')));
+    await page.select('#adminFeedback .fb-status', 'planeada');
+    await typeInto('#adminFeedback .fb-reply', 'Va en la próxima versión');
+    await page.click('#adminFeedback [data-save-feedback]');
+    await wait(300);
+    await page.$eval('main', m => { m.scrollTop = 0; });
+    await page.screenshot({ path: SHOTS + 'admin.png' });
+    await page.setViewport({ width: 390, height: 844 });
+    await wait(200);
+    const overflow = await page.evaluate(() => { const m = document.querySelector('main'); return m.scrollWidth > m.clientWidth; });
+    await page.screenshot({ path: SHOTS + 'admin-mobile.png' });
+    assert(!overflow, 'Scroll horizontal en móvil');
+    await tab('settings');
+    await page.screenshot({ path: SHOTS + 'settings-mobile.png' });
+    await tab('feedback');
+    await wait(200);
+    await page.screenshot({ path: SHOTS + 'feedback-mobile.png' });
+    const t = await text('#feedbackList');
+    assert(t.includes('Planeada') && t.includes('Va en la próxima versión'), 'El usuario no ve la respuesta: ' + t);
+    await page.setViewport({ width: 1280, height: 900 });
+});
+
+await step('Invitación por correo: pide crear contraseña y la guarda', async () => {
+    await page.goto('about:blank');
+    await page.goto(BASE + '#access_token=x&type=invite', { waitUntil: 'networkidle2' });
+    await page.waitForSelector('#setPasswordModal:not(.hidden)', { timeout: 8000 });
+    await typeInto('#newPassword', 'nueva123');
+    await typeInto('#newPasswordConfirm', 'otra1234');
+    await page.click('#btnSetPassword');
+    await wait(200);
+    assert(await visible('#setPasswordError'), 'No validó contraseñas distintas');
+    await typeInto('#newPasswordConfirm', 'nueva123');
+    await page.click('#btnSetPassword');
+    await page.waitForSelector('#setPasswordModal.hidden', { timeout: 5000 });
+    const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem('__mock')).users[0].password);
+    assert(saved === 'nueva123', 'No se guardó');
+    await page.goto('about:blank');
+    await page.goto(BASE, { waitUntil: 'networkidle2' });
+    await page.waitForSelector('#btnNavbarSignOut', { timeout: 8000 });
+    assert(!(await visible('#setPasswordModal')), 'Se pide de nuevo sin enlace');
 });
 
 await step('Borrar todos los registros', async () => {
