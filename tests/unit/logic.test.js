@@ -13,6 +13,7 @@ import {
 } from '../../src/modules/analytics.js';
 import { escapeHTML, sanitizeText, normalizeExerciseName, isValidDateString, sanitizeDuration } from '../../src/utils/sanitize.js';
 import { WorkoutsService, parseDateText } from '../../src/services/workouts.service.js';
+import { compareExercises, inferMuscle, findIssues, unifyExercises, knownMuscle } from '../../src/modules/exercises.js';
 
 const localISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const daysAgo = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return localISO(d); };
@@ -127,4 +128,41 @@ test('sanitizeExercises limita valores y normaliza unidades', () => {
     assert.equal(ex.muscle, 'General');
     assert.deepEqual(ex.sets[0], { reps: 500, weight: 0, unit: 'lbs', isDropSet: true });
     assert.deepEqual(WorkoutsService.sanitizeExercises(null), []);
+});
+
+test('revisor: distingue duplicados de variantes reales', () => {
+    const same = [['Press Inclinado', 'press inclinados'], ['Curl de bicep con mancuerna', 'Curl bíceps mancuernas'], ['Elevaciones laterales', 'Elevación lateral'], ['Jalon al pecho', 'Jalón pecho'], ['Press militar', 'Press miltar']];
+    const maybe = [['Press Inclinado', 'Press inclinado con barra']];
+    const different = [['Press inclinado', 'Press declinado'], ['Press', 'Press militar'], ['Aductor', 'Abductor'], ['Curl con barra', 'Curl con mancuerna'], ['Extensión de tríceps', 'Extensión de cuádriceps'], ['Sentadilla', 'Sentadilla hack']];
+    same.forEach(p => assert.equal(compareExercises(...p), 'igual', p.join(' / ')));
+    maybe.forEach(p => assert.equal(compareExercises(...p), 'posible', p.join(' / ')));
+    different.forEach(p => assert.equal(compareExercises(...p), null, p.join(' / ')));
+});
+
+test('revisor: grupo sugerido por el nombre', () => {
+    assert.equal(inferMuscle('Press militar con barra'), 'Hombro');
+    assert.equal(inferMuscle('Press Inclinado'), 'Pecho');
+    assert.equal(inferMuscle('Jalón al pecho en polea'), 'Espalda');
+    assert.equal(inferMuscle('Curl femoral'), 'Pierna');
+    assert.equal(inferMuscle('Press'), null);
+});
+
+test('revisor: unificar no muta la entrada, conserva series y actualiza la rutina', () => {
+    const set = { reps: 8, weight: 20, unit: 'kg', isDropSet: false };
+    const sessions = [{ date: '2026-01-01', exercises: [
+        { name: 'Press militar', muscle: 'Pecho', sets: [set] },
+        { name: 'Press miltar', muscle: 'Hombro', sets: [set], note: 'x' },
+        { name: 'Remo', muscle: 'Espalda', sets: [set] }] }, { date: '2026-01-02', exercises: [{ name: 'Remo', muscle: 'Espalda', sets: [set] }] }];
+    const routine = { active: [{ id: '1', day: 'Lunes', muscle: 'Pecho', name: 'press militar' }], archived: [] };
+    const frozen = JSON.stringify([sessions, routine]);
+    const issues = findIssues(sessions, routine);
+    assert.ok(issues.some(i => i.keys.length === 2 && i.muscle === 'Hombro'));
+    const r = unifyExercises(sessions, routine, ['press militar', 'press miltar'], 'Press militar', 'Hombro');
+    assert.equal(JSON.stringify([sessions, routine]), frozen);
+    assert.deepEqual(r.changedDates, ['2026-01-01']);
+    assert.equal(r.sessions[0].exercises.length, 2);
+    assert.equal(r.sessions[0].exercises[0].sets.length, 2);
+    assert.equal(r.routine.active[0].muscle, 'Hombro');
+    assert.equal(knownMuscle('PRESS MILITAR', r.sessions, r.routine), 'Hombro');
+    assert.deepEqual(findIssues(r.sessions, r.routine), []);
 });

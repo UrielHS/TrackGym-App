@@ -207,8 +207,8 @@ export class WorkoutsService {
             .maybeSingle();
 
         if (error) {
-            console.warn("No se pudo obtener la rutina:", error.message);
-            return { active: [], archived: [] };
+            // Devolver una rutina vacía aquí haría que el siguiente guardado borrara la real
+            throw new Error(`Error al cargar la rutina: ${error.message}`);
         }
 
         return data?.data || { active: [], archived: [] };

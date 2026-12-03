@@ -4,7 +4,11 @@
  */
 import { AuthService } from './services/auth.service.js';
 import { WorkoutsService } from './services/workouts.service.js';
+import { AdminService, FeedbackService } from './services/admin.service.js';
 import { UI } from './modules/ui.js';
+import { Panels } from './modules/panels.js';
+import { buildCatalog, findIssues, knownMuscle, unifyExercises } from './modules/exercises.js';
+import { MUSCLE_GROUPS } from './modules/analytics.js';
 import { sanitizeText, sanitizeDuration, normalizeExerciseName, escapeHTML } from './utils/sanitize.js';
 
 // --- ESTADO GLOBAL AISLADO DE LA APLICACIÓN ---
@@ -24,7 +28,13 @@ const state = {
     editingSessionDate: null,
     editingExerciseIndex: null,
     dataLoaded: false,
-    loadingUserId: null
+    loadingUserId: null,
+    isAdmin: false,
+    adminUsers: [],
+    muscleTouched: false, // el usuario eligió el grupo a mano para el ejercicio actual
+    reviewSelected: new Set(),
+    reviewUndo: null,
+    reviewBusy: false
 };
 
 /** Fecha local de hoy en formato YYYY-MM-DD (toISOString usa UTC y en México adelanta un día por la noche). */
@@ -51,6 +61,39 @@ function setPendingDates(list) {
         if (list.length) localStorage.setItem(PENDING_KEY, JSON.stringify(list));
         else localStorage.removeItem(PENDING_KEY);
     } catch { /* almacenamiento no disponible */ }
+}
+
+// Lo que no llegó a la nube se aparta por usuario al cerrar sesión y vuelve cuando esa misma cuenta entra
+const OWNER_KEY = 'ferro_local_owner';
+const stashKey = (userId) => `ferro_unsynced_${userId}`;
+
+function stashUnsynced() {
+    const owner = state.currentUser?.id || localStorage.getItem(OWNER_KEY);
+    if (!owner) return;
+    const pending = getPendingDates();
+    const sessions = state.gymData.filter(s => pending.includes(s.date));
+    const workout = localStorage.getItem('hypertrack_active_workout');
+    if (!sessions.length && !workout) return;
+    localStorage.setItem(stashKey(owner), JSON.stringify({ sessions, workout }));
+}
+
+function restoreUnsynced(userId) {
+    const raw = localStorage.getItem(stashKey(userId));
+    if (!raw) return;
+    try {
+        const { sessions = [], workout } = JSON.parse(raw);
+        const dates = sessions.map(s => s.date);
+        state.gymData = [...state.gymData.filter(s => !dates.includes(s.date)), ...sessions];
+        localStorage.setItem('hypertrack_gymData', JSON.stringify(state.gymData));
+        localStorage.setItem(PENDING_KEY, JSON.stringify([...new Set([...getPendingDates(), ...dates])]));
+        if (workout && !localStorage.getItem('hypertrack_active_workout')) {
+            localStorage.setItem('hypertrack_active_workout', workout);
+            initWorkoutState();
+        }
+        localStorage.removeItem(stashKey(userId)); // solo cuando ya está todo a salvo
+    } catch (err) {
+        console.warn('No se pudieron recuperar los datos pendientes', err);
+    }
 }
 
 /**
@@ -124,6 +167,34 @@ try {
 // 1. GESTIÓN DE SESIÓN Y AUTENTICACIÓN
 // ==============================================================================
 
+// Enlaces de correo de Supabase (#access_token=…&type=invite). Se lee antes de crear
+// el cliente porque este consume y limpia el hash.
+const emailLink = new URLSearchParams(window.location.hash.slice(1));
+let mustSetPassword = emailLink.has('access_token') && ['invite', 'recovery'].includes(emailLink.get('type'));
+
+async function handleSetPassword(e) {
+    e.preventDefault();
+    const box = document.getElementById('setPasswordError');
+    const fail = msg => { box.textContent = msg; box.classList.remove('hidden'); };
+    box.classList.add('hidden');
+    const password = document.getElementById('newPassword').value;
+    if (password.length < 6) return fail('La contraseña debe tener mínimo 6 caracteres.');
+    if (password !== document.getElementById('newPasswordConfirm').value) return fail('Las contraseñas no coinciden.');
+    const btn = document.getElementById('btnSetPassword');
+    btn.disabled = true;
+    try {
+        await AuthService.setPassword(password);
+        mustSetPassword = false;
+        e.target.reset();
+        document.getElementById('setPasswordModal').classList.add('hidden');
+        UI.showToast('Contraseña guardada. Ya puedes usarla para entrar.', 'success');
+    } catch (err) {
+        fail(err.message);
+    } finally {
+        btn.disabled = false;
+    }
+}
+
 async function initAuth() {
     UI.toggleGlobalLoading(true);
 
@@ -143,6 +214,10 @@ async function initAuth() {
         } else {
             handleUserLoggedOut();
             openAuthModal();
+            if (emailLink.has('error')) {
+                showAuthError('El enlace del correo ya se usó o caducó. Pide uno nuevo.');
+                history.replaceState(null, '', window.location.pathname);
+            }
         }
     } catch (err) {
         console.error("Error inicializando autenticación:", err);
@@ -169,10 +244,22 @@ async function handleSignedIn(user) {
     if (state.loadingUserId === user.id) return; // Ya hay una carga en curso para este usuario
     state.loadingUserId = user.id;
     try {
+        // En este dispositivo quedaron datos de otra cuenta: apartarlos antes de mezclar nada
+        const owner = localStorage.getItem(OWNER_KEY);
+        if (owner && owner !== user.id) handleUserLoggedOut();
         state.currentUser = user;
+        localStorage.setItem(OWNER_KEY, user.id);
+        restoreUnsynced(user.id);
         state.currentProfile = await AuthService.getUserProfile(user.id);
         UI.renderAuthNavbar(state.currentUser, state.currentProfile);
         closeAuthModal();
+        if (mustSetPassword) document.getElementById('setPasswordModal')?.classList.remove('hidden');
+        AdminService.isAdmin().then(ok => {
+            if (state.currentUser?.id !== user.id) return;
+            setAdmin(ok);
+            if (state.activeTab === 'admin') refreshActiveView();
+        });
+        AdminService.track('open');
         await loadUserData();
     } finally {
         state.loadingUserId = null;
@@ -180,6 +267,12 @@ async function handleSignedIn(user) {
 }
 
 function handleUserLoggedOut() {
+    try {
+        stashUnsynced();
+    } catch (err) {
+        console.warn('No se pudieron apartar los datos pendientes', err);
+    }
+    localStorage.removeItem(OWNER_KEY);
     state.currentUser = null;
     state.currentProfile = null;
     state.gymData = [];
@@ -189,12 +282,26 @@ function handleUserLoggedOut() {
     state.ghostMatchedExerciseName = null;
     state.ghostMatchedMuscle = null;
     state.dataLoaded = false;
+    state.adminUsers = [];
+    state.reviewSelected.clear();
+    state.reviewUndo = null;
+    mustSetPassword = false;
+    document.getElementById('setPasswordModal')?.classList.add('hidden');
+    resetMuscleChoice();
+    setAdmin(false);
+    ['adminStats', 'adminUsers', 'adminUsage', 'adminFeedback', 'feedbackList', 'exerciseReview'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = '';
+    });
+    if (state.activeTab === 'admin') switchTab('dashboard');
 
     // Purgar almacenamiento local para garantizar aislamiento total
     localStorage.removeItem('hypertrack_gymData');
     localStorage.removeItem('hypertrack_active_workout');
     localStorage.removeItem('hypertrack_cached_user');
     localStorage.removeItem(PENDING_KEY);
+    updateWorkoutPanelUI();
+    renderActiveWorkoutList();
 
     if (state.workoutTimerInterval) clearInterval(state.workoutTimerInterval);
     if (state.restTimerInterval) clearInterval(state.restTimerInterval);
@@ -313,6 +420,30 @@ async function handleLoginSubmit(e) {
     }
 }
 
+async function handleForgotPassword() {
+    clearAuthErrors();
+    const input = document.getElementById('loginEmail');
+    const message = document.getElementById('forgotMessage');
+    message.classList.add('hidden');
+    if (!input.value.trim() || !input.checkValidity()) {
+        showAuthError('Escribe arriba tu correo y vuelve a tocar "¿Olvidaste tu contraseña?".');
+        input.focus();
+        return;
+    }
+    const btn = document.getElementById('btnForgotPassword');
+    btn.disabled = true;
+    try {
+        await AuthService.requestPasswordReset(input.value);
+        // Mismo mensaje exista o no la cuenta, para no revelar quién está registrado
+        message.textContent = 'Si ese correo tiene cuenta, recibirás un enlace para crear una contraseña nueva. Revisa también spam.';
+        message.classList.remove('hidden');
+    } catch (err) {
+        showAuthError(err.message);
+    } finally {
+        btn.disabled = false;
+    }
+}
+
 async function handleSignupSubmit(e) {
     e.preventDefault();
     clearAuthErrors();
@@ -357,13 +488,23 @@ async function handleSignupSubmit(e) {
 }
 
 async function handleSignOut() {
-    if (!confirm("¿Deseas cerrar tu sesión?")) return;
+    // Último intento de subir lo pendiente antes de salir
+    for (const date of getPendingDates()) {
+        const session = state.gymData.find(s => s.date === date);
+        if (session) await saveSessionToCloud(session);
+    }
+    const unsynced = getPendingDates().length > 0 || Boolean(state.activeWorkout);
+    const question = unsynced
+        ? "Tienes entrenamientos sin subir. Quedarán guardados en este dispositivo hasta que vuelvas a entrar con esta cuenta. ¿Cerrar sesión?"
+        : "¿Deseas cerrar tu sesión?";
+    if (!confirm(question)) return;
     try {
         await AuthService.logout();
         UI.showToast("Sesión cerrada", "info");
         openAuthModal('login');
     } catch (err) {
-        console.error("Error al cerrar sesión:", err);
+        console.warn("Error al cerrar sesión:", err);
+        UI.showToast("No se pudo cerrar la sesión. Revisa tu conexión.", "error");
     }
 }
 
@@ -372,6 +513,7 @@ async function handleSignOut() {
 // ==============================================================================
 
 function switchTab(tabId) {
+    const changed = state.activeTab !== tabId;
     state.activeTab = tabId;
     document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
     const target = document.getElementById(tabId);
@@ -387,7 +529,13 @@ function switchTab(tabId) {
         }
     });
 
+    if (changed && state.currentUser && tabId !== 'admin') AdminService.track(`view_${tabId}`);
     refreshActiveView();
+}
+
+function setAdmin(isAdmin) {
+    state.isAdmin = isAdmin;
+    document.querySelectorAll('[data-admin-only]').forEach(el => el.classList.toggle('hidden', !isAdmin));
 }
 
 function refreshActiveView() {
@@ -409,6 +557,12 @@ function refreshActiveView() {
         updateSuggestionsChips();
         const curName = document.getElementById('inputName')?.value;
         if (curName) checkGhostData(curName);
+    } else if (state.activeTab === 'settings') {
+        renderExerciseReview();
+    } else if (state.activeTab === 'feedback') {
+        loadMyFeedback();
+    } else if (state.activeTab === 'admin') {
+        loadAdmin();
     }
 }
 
@@ -441,6 +595,7 @@ function startWorkout() {
     localStorage.setItem('hypertrack_active_workout', JSON.stringify(state.activeWorkout));
     updateWorkoutPanelUI();
     startWorkoutTimerUI();
+    if (state.currentUser) AdminService.track('workout_start');
     UI.showToast("Entrenamiento iniciado", "info");
 }
 
@@ -584,6 +739,7 @@ async function finishWorkout() {
     // Persistir localmente siempre y en Supabase si hay sesión
     persistLocal();
     const synced = await saveSessionToCloud(session);
+    if (state.currentUser) AdminService.track('workout_finish');
 
     state.activeWorkout = null;
     localStorage.removeItem('hypertrack_active_workout');
@@ -840,7 +996,8 @@ function checkGhostData(name) {
         if (bestMatch && bestMatch.isExact) break;
     }
 
-    if (!bestMatch || highestScore < 45) {
+    // Sin grupo elegido no aplica la bonificación de 15 puntos por grupo
+    if (!bestMatch || highestScore < (selectedMuscleNorm ? 45 : 30)) {
         card.classList.add('hidden');
         state.ghostSetsData = null;
         state.ghostMatchedExerciseName = null;
@@ -853,14 +1010,6 @@ function checkGhostData(name) {
     state.ghostSetsData = JSON.parse(JSON.stringify(foundEx.sets));
     state.ghostMatchedExerciseName = foundEx.name;
     state.ghostMatchedMuscle = foundEx.muscle || '';
-
-    // Autoseleccionar grupo muscular si el usuario aún no lo ha elegido
-    const inputMuscle = document.getElementById('inputMuscle');
-    if (inputMuscle && (!inputMuscle.value || inputMuscle.value === '') && foundEx.muscle) {
-        const options = Array.from(inputMuscle.options);
-        const matchOpt = options.find(o => normalizeExerciseName(o.value) === normalizeExerciseName(foundEx.muscle));
-        if (matchOpt) inputMuscle.value = matchOpt.value;
-    }
 
     // Calcular días transcurridos
     const today = new Date();
@@ -936,6 +1085,7 @@ function applyGhostExerciseName() {
         const inputName = document.getElementById('inputName');
         if (inputName) {
             inputName.value = state.ghostMatchedExerciseName;
+            syncMuscleWithName();
             checkGhostData(state.ghostMatchedExerciseName);
             UI.showToast(`Nombre actualizado a "${state.ghostMatchedExerciseName}"`, "info");
         }
@@ -952,14 +1102,7 @@ function copyGhostSets() {
     if (state.ghostMatchedExerciseName) {
         const inputName = document.getElementById('inputName');
         if (inputName) inputName.value = state.ghostMatchedExerciseName;
-    }
-    if (state.ghostMatchedMuscle) {
-        const inputMuscle = document.getElementById('inputMuscle');
-        if (inputMuscle && (!inputMuscle.value || inputMuscle.value === '')) {
-            const options = Array.from(inputMuscle.options);
-            const matchOpt = options.find(o => normalizeExerciseName(o.value) === normalizeExerciseName(state.ghostMatchedMuscle));
-            if (matchOpt) inputMuscle.value = matchOpt.value;
-        }
+        syncMuscleWithName();
     }
 
     const container = document.getElementById('setsContainer');
@@ -1059,6 +1202,7 @@ function handleAddSubmit(e) {
     const inputNote = document.getElementById('inputNote');
     if (inputName) inputName.value = '';
     if (inputNote) inputNote.value = '';
+    resetMuscleChoice(); // si no, el siguiente ejercicio heredaba el grupo del anterior
 
     const setsContainer = document.getElementById('setsContainer');
     if (setsContainer) {
@@ -1108,8 +1252,258 @@ function loadSuggestion(name, muscle) {
     const inputName = document.getElementById('inputName');
     const inputMuscle = document.getElementById('inputMuscle');
     if (inputName) inputName.value = name;
-    if (inputMuscle) inputMuscle.value = muscle;
+    // Si ya eligió un grupo a mano se respeta; syncMuscleWithName avisa si no coincide
+    if (inputMuscle && !state.muscleTouched) inputMuscle.value = muscle;
+    syncMuscleWithName();
     checkGhostData(name);
+}
+
+/** Olvida el grupo elegido: cada ejercicio empieza sin grupo. */
+function resetMuscleChoice() {
+    state.muscleTouched = false;
+    const inputMuscle = document.getElementById('inputMuscle');
+    if (inputMuscle) inputMuscle.value = '';
+    document.getElementById('muscleHint')?.classList.add('hidden');
+}
+
+/** Propone el grupo habitual del ejercicio sin pisar el que el usuario eligió. */
+function syncMuscleWithName() {
+    const name = document.getElementById('inputName')?.value || '';
+    const inputMuscle = document.getElementById('inputMuscle');
+    const hint = document.getElementById('muscleHint');
+    if (!inputMuscle || !hint) return;
+
+    const known = knownMuscle(name, state.gymData, state.routineData);
+    if (!state.muscleTouched) inputMuscle.value = known || '';
+
+    const chosen = inputMuscle.value;
+    const conflict = Boolean(known && chosen && known !== chosen);
+    hint.classList.toggle('hidden', !conflict);
+    if (!conflict) return;
+    document.getElementById('muscleHintText').textContent = `Tienes "${sanitizeText(name, 60)}" como ${known}, pero elegiste ${chosen}.`;
+    document.getElementById('btnUseKnownMuscle').textContent = `Usar ${known}`;
+    document.getElementById('btnReclassify').textContent = `Cambiarlo a ${chosen} en todo`;
+}
+
+function useKnownMuscle() {
+    state.muscleTouched = false;
+    syncMuscleWithName();
+    checkGhostData(document.getElementById('inputName')?.value);
+}
+
+async function reclassifyCurrent() {
+    const name = sanitizeText(document.getElementById('inputName')?.value, 100);
+    const muscle = document.getElementById('inputMuscle')?.value;
+    if (!name || !muscle) return;
+    await applyUnify([normalizeExerciseName(name)], name, muscle);
+    syncMuscleWithName();
+}
+
+// ==============================================================================
+// 5b. REVISOR DE EJERCICIOS
+// ==============================================================================
+
+const dismissedKey = () => `ferro_review_dismissed_${state.currentUser?.id || 'local'}`;
+function getDismissed() {
+    try { return new Set(JSON.parse(localStorage.getItem(dismissedKey())) || []); } catch { return new Set(); }
+}
+
+function renderExerciseReview() {
+    if (!state.dataLoaded) {
+        Panels.renderMessage('exerciseReview', 'Inicia sesión y espera a que carguen tus datos para revisarlos.');
+        return;
+    }
+    const dismissed = getDismissed();
+    Panels.renderExerciseReview(
+        findIssues(state.gymData, state.routineData).filter(i => !dismissed.has(i.id)),
+        buildCatalog(state.gymData, state.routineData),
+        state.reviewSelected,
+        Boolean(state.reviewUndo)
+    );
+}
+
+/** Sube solo lo modificado. Lanza error si algo falla. */
+async function pushReviewChanges(sessions, routine, dates, routineChanged) {
+    const changed = sessions.filter(s => dates.includes(s.date));
+    await WorkoutsService.saveBatchSessions(changed, state.currentUser.id);
+    if (routineChanged) await WorkoutsService.saveRoutine(routine, state.currentUser.id);
+}
+
+async function commitReview(next, previous, message) {
+    state.reviewBusy = true;
+    const ok = await syncCloud(
+        () => pushReviewChanges(next.sessions, next.routine, next.changedDates, next.routineChanged),
+        'No se pudo guardar el cambio. Tus datos siguen como estaban.'
+    );
+    if (ok) {
+        state.gymData = next.sessions;
+        state.routineData = next.routine;
+        state.reviewUndo = previous;
+        state.reviewSelected.clear();
+        if (next.unified && state.activeWorkout) {
+            const { keys, name, muscle } = next.unified;
+            state.activeWorkout.exercises.forEach(ex => {
+                if (keys.includes(normalizeExerciseName(ex.name))) Object.assign(ex, { name, muscle });
+            });
+            localStorage.setItem('hypertrack_active_workout', JSON.stringify(state.activeWorkout));
+            renderActiveWorkoutList();
+        }
+        persistLocal();
+        populateExerciseDatalist();
+        UI.showToast(message, 'success');
+    } else {
+        // Pudo guardarse una parte: se intenta dejar la nube como estaba
+        await syncCloud(
+            () => pushReviewChanges(state.gymData, state.routineData, next.changedDates, next.routineChanged),
+            'El cambio pudo quedar a medias en la nube. Vuelve a intentarlo con conexión.'
+        );
+    }
+    state.reviewBusy = false;
+    refreshActiveView();
+    return ok;
+}
+
+async function applyUnify(keys, name, muscle) {
+    if (state.reviewBusy) return false;
+    if (!state.currentUser || !state.dataLoaded) {
+        UI.showToast('Necesitas sesión iniciada y tus datos cargados', 'warning');
+        return false;
+    }
+    // Si el nombre final ya existe, ese ejercicio también se incluye para no dejar dos grupos
+    const finalKey = normalizeExerciseName(name);
+    const allKeys = [...new Set([...keys, finalKey])];
+    const next = unifyExercises(state.gymData, state.routineData, allKeys, name, muscle);
+    next.unified = { keys: allKeys, name, muscle };
+    if (!next.changedDates.length && !next.routineChanged) {
+        UI.showToast('No había nada que cambiar', 'info');
+        return true;
+    }
+    const parts = [];
+    if (next.changedDates.length) parts.push(`${next.changedDates.length} ${next.changedDates.length === 1 ? 'sesión' : 'sesiones'} del historial`);
+    if (next.routineChanged) parts.push('tu rutina');
+    if (!confirm(`Quedará como "${name}" (${muscle}) en ${parts.join(' y ')}. ¿Continuar?`)) return false;
+
+    const previous = {
+        sessions: state.gymData.filter(s => next.changedDates.includes(s.date)).map(s => JSON.parse(JSON.stringify(s))),
+        routine: next.routineChanged ? JSON.parse(JSON.stringify(state.routineData)) : null
+    };
+    return commitReview(next, previous, 'Ejercicio actualizado');
+}
+
+async function undoReview() {
+    const undo = state.reviewUndo;
+    if (!undo || state.reviewBusy) return;
+    if (!confirm('Esas sesiones y tu rutina volverán a como estaban antes del cambio (se pierde lo que editaras en ellas después). ¿Continuar?')) return;
+    const restored = new Map(undo.sessions.map(s => [s.date, s]));
+    await commitReview({
+        sessions: state.gymData.map(s => restored.get(s.date) || s),
+        routine: undo.routine || state.routineData,
+        changedDates: state.gymData.map(s => s.date).filter(d => restored.has(d)),
+        routineChanged: Boolean(undo.routine)
+    }, null, 'Cambio deshecho');
+}
+
+function handleReviewClick(e) {
+    const box = e.target.closest('[data-review-keys]');
+    if (e.target.closest('[data-review-undo]')) undoReview();
+    else if (box && e.target.closest('[data-review-apply]')) {
+        const name = sanitizeText(box.querySelector('.rv-name').value, 100);
+        if (!name) return UI.showToast('El ejercicio necesita un nombre', 'warning');
+        applyUnify(JSON.parse(box.dataset.reviewKeys), name, box.querySelector('.rv-muscle').value);
+    } else if (box && e.target.closest('[data-review-dismiss]')) {
+        const dismissed = getDismissed().add(box.dataset.reviewId);
+        try { localStorage.setItem(dismissedKey(), JSON.stringify([...dismissed])); } catch { /* sin almacenamiento */ }
+        renderExerciseReview();
+    }
+}
+
+function handleReviewPick(e) {
+    const key = e.target.dataset?.reviewPick;
+    if (!key) return;
+    if (e.target.checked) state.reviewSelected.add(key); else state.reviewSelected.delete(key);
+    const scroll = e.target.closest('.overflow-y-auto')?.scrollTop || 0;
+    const wasOpen = e.target.closest('details')?.open;
+    renderExerciseReview();
+    const details = document.querySelector('#exerciseReview details');
+    if (details && wasOpen) details.open = true;
+    const list = document.querySelector('#exerciseReview .overflow-y-auto');
+    if (list) list.scrollTop = scroll;
+}
+
+// ==============================================================================
+// 5c. BUZÓN Y SUPERADMIN
+// ==============================================================================
+
+async function loadMyFeedback() {
+    if (!state.currentUser) return Panels.renderMessage('feedbackList', 'Inicia sesión para usar el buzón.');
+    const uid = state.currentUser.id;
+    try {
+        const list = await FeedbackService.fetch(uid);
+        if (state.currentUser?.id === uid) Panels.renderMyFeedback(list);
+    } catch (err) {
+        console.warn('Buzón no disponible', err);
+        Panels.renderMessage('feedbackList', 'No se pudo cargar el buzón. Revisa tu conexión e inténtalo de nuevo.');
+    }
+}
+
+async function handleFeedbackSubmit(e) {
+    e.preventDefault();
+    if (!state.currentUser) return openAuthModal('login');
+    const val = id => document.getElementById(id).value.trim();
+    const oneLine = id => val(id).replace(/\s*\n+\s*/g, ' · ');
+    const story = { kind: val('fbKind'), area: val('fbArea'), as_a: val('fbAs'), i_want: oneLine('fbWant'), so_that: oneLine('fbSo'), criteria: oneLine('fbCriteria') };
+    if (!story.as_a || story.i_want.length < 5 || story.so_that.length < 5) {
+        return UI.showToast('Completa "Como", "Quiero" y "Para"', 'warning');
+    }
+    const btn = document.getElementById('btnFeedbackSubmit');
+    btn.disabled = true;
+    try {
+        await FeedbackService.create(story);
+        e.target.reset();
+        UI.showToast('Recibido. Puedes seguir su estado aquí.', 'success');
+        await loadMyFeedback();
+    } catch (err) {
+        console.warn('No se pudo enviar al buzón', err);
+        UI.showToast('No se pudo enviar. Tu texto sigue aquí; inténtalo de nuevo.', 'error');
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+function renderAdminUsers() {
+    if (!state.isAdmin) return;
+    Panels.renderAdminUsers(state.adminUsers, document.getElementById('adminSearch')?.value, document.getElementById('adminStatus')?.value);
+}
+
+async function loadAdmin() {
+    if (!state.isAdmin) return Panels.renderMessage('adminUsers', 'Esta sección es solo para el superadmin.');
+    try {
+        const [users, usage, feedback] = await Promise.all([AdminService.fetchUsers(), AdminService.fetchUsage(), FeedbackService.fetch()]);
+        if (!state.isAdmin) return;
+        state.adminUsers = users;
+        Panels.renderAdminSummary(users, usage);
+        renderAdminUsers();
+        Panels.renderAdminFeedback(feedback, users);
+    } catch (err) {
+        console.warn('Panel de superadmin no disponible', err);
+        Panels.renderMessage('adminUsers', `No se pudo cargar el panel: ${err.message}`);
+    }
+}
+
+async function handleAdminFeedbackClick(e) {
+    const btn = e.target.closest('[data-save-feedback]');
+    if (!btn) return;
+    const card = btn.closest('[data-feedback-id]');
+    btn.disabled = true;
+    try {
+        await FeedbackService.update(card.dataset.feedbackId, card.querySelector('.fb-status').value, card.querySelector('.fb-reply').value);
+        UI.showToast('Historia actualizada', 'success');
+        Panels.renderAdminFeedback(await FeedbackService.fetch(), state.adminUsers);
+    } catch (err) {
+        console.warn('No se pudo actualizar la historia', err);
+        UI.showToast('No se pudo guardar el cambio', 'error');
+        btn.disabled = false;
+    }
 }
 
 // ==============================================================================
@@ -1271,6 +1665,12 @@ function openEditExerciseModal(date, index) {
                 <input type="text" id="editExerciseName" value="${escapeHTML(ex.name)}" class="w-full bg-dark border border-gray-700 rounded-lg p-3 text-white focus:border-primary outline-none">
             </div>
             <div>
+                <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Grupo Muscular</label>
+                <select id="editExerciseMuscle" class="w-full bg-dark border border-gray-700 rounded-lg p-3 text-white focus:border-primary outline-none">
+                    ${[...new Set([...MUSCLE_GROUPS, ex.muscle || 'General'])].map(m => `<option value="${escapeHTML(m)}" ${m === (ex.muscle || 'General') ? 'selected' : ''}>${escapeHTML(m)}</option>`).join('')}
+                </select>
+            </div>
+            <div>
                 <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Notas</label>
                 <textarea id="editNote" rows="2" class="w-full bg-dark border border-gray-700 rounded-lg p-3 text-white focus:border-primary outline-none resize-none">${escapeHTML(ex.note || '')}</textarea>
             </div>
@@ -1376,6 +1776,7 @@ async function saveEditExercise() {
     const noteInput = document.getElementById('editNote');
 
     if (nameInput?.value.trim()) ex.name = sanitizeText(nameInput.value, 100);
+    ex.muscle = document.getElementById('editExerciseMuscle')?.value || ex.muscle;
     ex.note = sanitizeText(noteInput?.value || '', 500);
     ex.sets = newSets;
 
@@ -1434,6 +1835,11 @@ async function handleAddRoutine(e) {
     const name = sanitizeText(document.getElementById('routineName')?.value, 100);
 
     if (!name) return;
+    // Sin la rutina cargada, guardar reemplazaría la de la nube por una casi vacía
+    if (state.currentUser && !state.dataLoaded) {
+        UI.showToast("Tu rutina aún no carga. Revisa tu conexión y vuelve a abrir la app.", "warning");
+        return;
+    }
 
     if (!state.routineData.active) state.routineData.active = [];
     state.routineData.active.push({
@@ -1579,6 +1985,7 @@ async function handleImportExcel(event) {
         state.gymData = mergedSessions;
         persistLocal();
 
+        AdminService.track('import');
         populateExerciseDatalist();
         refreshActiveView();
         UI.showModal("Importación Exitosa", `Se han añadido ${countAdded} series validadas y vinculadas inmutablemente a tu cuenta.`);
@@ -1594,6 +2001,7 @@ async function handleImportExcel(event) {
 function handleExportExcel() {
     try {
         WorkoutsService.exportToExcel(state.gymData);
+        if (state.currentUser) AdminService.track('export');
         UI.showToast("Historial descargado a Excel", "success");
     } catch (err) {
         UI.showModal("Aviso", err.message);
@@ -1725,13 +2133,17 @@ document.addEventListener('DOMContentLoaded', () => {
     // Event listeners de formularios
     document.getElementById('authLoginForm')?.addEventListener('submit', handleLoginSubmit);
     document.getElementById('authSignupForm')?.addEventListener('submit', handleSignupSubmit);
+    document.getElementById('setPasswordForm')?.addEventListener('submit', handleSetPassword);
     document.getElementById('addExerciseForm')?.addEventListener('submit', handleAddSubmit);
     document.getElementById('addRoutineForm')?.addEventListener('submit', handleAddRoutine);
 
     // Event listeners del Asistente Ghost y autocompletado
     const inputName = document.getElementById('inputName');
     if (inputName) {
-        const handleGhostTrigger = (e) => checkGhostData(e.target.value);
+        const handleGhostTrigger = (e) => {
+            syncMuscleWithName();
+            checkGhostData(e.target.value);
+        };
         inputName.addEventListener('input', handleGhostTrigger);
         inputName.addEventListener('change', handleGhostTrigger);
         inputName.addEventListener('focus', (e) => {
@@ -1742,10 +2154,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const inputMuscle = document.getElementById('inputMuscle');
     if (inputMuscle) {
         inputMuscle.addEventListener('change', () => {
+            state.muscleTouched = true;
+            syncMuscleWithName();
             const currentName = document.getElementById('inputName')?.value;
             if (currentName) checkGhostData(currentName);
         });
     }
+
+    document.getElementById('btnForgotPassword')?.addEventListener('click', handleForgotPassword);
+    document.getElementById('btnUseKnownMuscle')?.addEventListener('click', useKnownMuscle);
+    document.getElementById('btnReclassify')?.addEventListener('click', reclassifyCurrent);
+    document.getElementById('exerciseReview')?.addEventListener('click', handleReviewClick);
+    document.getElementById('exerciseReview')?.addEventListener('change', handleReviewPick);
+    document.getElementById('feedbackForm')?.addEventListener('submit', handleFeedbackSubmit);
+    document.getElementById('adminSearch')?.addEventListener('input', renderAdminUsers);
+    document.getElementById('adminStatus')?.addEventListener('change', renderAdminUsers);
+    document.getElementById('adminFeedback')?.addEventListener('click', handleAdminFeedbackClick);
 
     // Delegación para botones dinámicos en Navbar
     document.addEventListener('click', (e) => {

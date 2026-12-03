@@ -52,13 +52,31 @@ export class AuthService {
     }
 
     /**
+     * Definir la contraseña del usuario con sesión activa (invitación o recuperación)
+     * @param {string} password
+     */
+    static async setPassword(password) {
+        const supabase = await getSupabase();
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw this.formatAuthError(error);
+    }
+
+    /** Envía el enlace para crear una contraseña nueva (vuelve a la app con type=recovery). */
+    static async requestPasswordReset(email) {
+        const supabase = await getSupabase();
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/` });
+        if (error) throw this.formatAuthError(error);
+    }
+
+    /**
      * Cerrar sesión y purgar tokens de autenticación
      */
     static async logout() {
         const supabase = await getSupabase();
         const { error } = await supabase.auth.signOut();
         if (error) {
-            console.error("Error cerrando sesión en Supabase:", error);
+            // Sin conexión supabase-js conserva la sesión: no se puede dar por cerrada
+            throw this.formatAuthError(error);
         }
     }
 
@@ -152,6 +170,9 @@ export class AuthService {
         }
         if (msg.includes('email not confirmed')) {
             return new Error('Correo no confirmado. Por favor revisa tu bandeja de entrada o desactiva la confirmación obligatoria en Supabase.');
+        }
+        if (msg.includes('not authorized') || msg.includes('error sending')) {
+            return new Error('Por ahora no podemos enviar correos. Pide ayuda al administrador de Ferro.');
         }
         if (msg.includes('rate limit')) {
             return new Error('Demasiados intentos. Espera unos momentos antes de reintentar.');
