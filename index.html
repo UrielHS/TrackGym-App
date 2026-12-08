@@ -786,13 +786,20 @@
                 <p class="text-gray-400">Quién entra, quién registra y qué partes se usan. No muestra pesos ni notas de nadie.</p>
             </header>
             <div id="adminStats" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-8"></div>
-            <h3 class="text-lg font-semibold mb-3">Usuarios</h3>
-            <div class="flex flex-col sm:flex-row gap-3 mb-4">
-                <input id="adminSearch" aria-label="Buscar usuario" placeholder="Buscar por nombre o correo" class="w-full bg-darker border border-gray-700 rounded-lg p-3 text-white focus:outline-none focus:border-primary transition-colors">
-                <select id="adminStatus" aria-label="Filtrar por estado" class="w-full sm:w-56 bg-darker border border-gray-700 rounded-lg p-3 text-white focus:outline-none focus:border-primary transition-colors">
-                    <option value="">Todos</option><option value="activo">Activo (menos de 7 días)</option><option value="sin_entrenar">Entra, no registra</option><option value="riesgo">En riesgo (7 a 29 días)</option><option value="inactivo">Inactivo (30 días o más)</option><option value="nunca">Nunca entró</option>
+            <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
+                <h3 class="text-lg font-semibold">Usuarios <span id="adminCount" class="text-sm font-normal text-gray-400 ml-1"></span></h3>
+                <label class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer">
+                    <input type="checkbox" id="adminShowAdmins" class="accent-primary w-4 h-4"> Incluir cuentas de superadmin
+                </label>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3 mb-3">
+                <input id="adminSearch" type="search" aria-label="Buscar usuario" placeholder="Buscar por nombre o correo" class="w-full bg-darker border border-gray-700 rounded-lg p-3 text-white focus:outline-none focus:border-primary transition-colors">
+                <select id="adminSort" aria-label="Ordenar usuarios" class="w-full sm:w-60 bg-darker border border-gray-700 rounded-lg p-3 text-white focus:outline-none focus:border-primary transition-colors">
+                    <option value="actividad">Actividad más reciente</option><option value="entrenos">Más entrenos este mes</option><option value="alta">Registro más reciente</option><option value="nombre">Nombre (A-Z)</option>
                 </select>
             </div>
+            <div id="adminFilters" role="group" aria-label="Filtrar por estado" class="flex flex-wrap gap-2 mb-2"></div>
+            <p class="text-xs text-gray-500 mb-4">Activo: entró en los últimos 7 días · En riesgo: 7 a 29 días sin entrar · Inactivo: 30 días o más. Toca un usuario para ver el detalle.</p>
             <div id="adminUsers" class="space-y-3 mb-8"></div>
             <h3 class="text-lg font-semibold mb-3">Uso por función (30 días)</h3>
             <div id="adminUsage" class="glass-card rounded-xl px-4 py-2 mb-8"></div>
