@@ -26,8 +26,15 @@ function ago(iso) {
 const fmtDate = (v) => v ? new Date(String(v).length === 10 ? v + 'T00:00:00' : v).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: '2-digit' }) : '—';
 
 /** Estado de uso: lo que cuenta es si entra y si entrena. */
+/** Última señal de vida: la medición de uso es nueva, así que también cuentan el inicio de sesión y el último entreno. */
+export function lastSeen(u) {
+    const dates = [u.last_activity_at, u.last_sign_in_at, u.last_session].filter(Boolean)
+        .map(v => new Date(String(v).length === 10 ? v + 'T12:00:00' : v)).filter(d => !isNaN(d));
+    return dates.length ? new Date(Math.max(...dates)).toISOString() : null;
+}
+
 export function userStatus(u) {
-    const d = daysSince(u.last_activity_at);
+    const d = daysSince(lastSeen(u));
     if (d === null) return { id: 'nunca', label: 'Nunca entró', css: 'text-gray-400 border-gray-700' };
     if (d >= 30) return { id: 'inactivo', label: 'Inactivo', css: 'text-danger border-danger/40' };
     if (d >= 7) return { id: 'riesgo', label: 'En riesgo', css: 'text-warning border-warning/40' };
@@ -40,11 +47,32 @@ export function adminSummary(users) {
     return [
         ['Usuarios', users.length],
         ['Nuevos (7 días)', users.filter(u => within(u.created_at, 7)).length],
-        ['Activos (7 días)', users.filter(u => within(u.last_activity_at, 7)).length],
-        ['Activos (30 días)', users.filter(u => within(u.last_activity_at, 30)).length],
+        ['Activos (7 días)', users.filter(u => within(lastSeen(u), 7)).length],
+        ['Activos (30 días)', users.filter(u => within(lastSeen(u), 30)).length],
         ['Entrenaron (30 días)', users.filter(u => u.sessions_30 > 0).length],
         ['Sin ningún registro', users.filter(u => !u.sessions_total).length]
     ];
+}
+
+const STATUS_FILTERS = [
+    ['activo', 'Activos'], ['sin_entrenar', 'Entran sin registrar'], ['riesgo', 'En riesgo'],
+    ['inactivo', 'Inactivos'], ['nunca', 'Nunca entraron']
+];
+const time = (iso) => iso ? new Date(iso).getTime() : 0;
+const SORTS = {
+    actividad: (a, b) => time(lastSeen(b)) - time(lastSeen(a)),
+    entrenos: (a, b) => (b.sessions_30 || 0) - (a.sessions_30 || 0) || (b.sessions_total || 0) - (a.sessions_total || 0),
+    alta: (a, b) => time(b.created_at) - time(a.created_at),
+    nombre: (a, b) => (a.display_name || a.email || '').localeCompare(b.display_name || b.email || '', 'es')
+};
+
+/** Resumen en una frase de cuánto entrena. */
+function trainingLine(u) {
+    const total = Number(u.sessions_total) || 0;
+    if (!total) return 'Aún no registra entrenamientos';
+    const month = Number(u.sessions_30) || 0;
+    const m = month ? `${month} ${month === 1 ? 'entreno' : 'entrenos'} este mes` : 'Sin entrenos este mes';
+    return `${m} · ${total} en total${u.last_session ? ` · último ${fmtDate(u.last_session)}` : ''}`;
 }
 
 const badge = (text, css) => `<span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded border whitespace-nowrap ${css}">${escapeHTML(text)}</span>`;
@@ -91,34 +119,60 @@ export const Panels = {
             </div>`).join('') : empty('La medición empieza con esta versión; todavía no hay eventos.'));
     },
 
-    renderAdminUsers(users, search, status) {
-        const q = (search || '').toLowerCase().trim();
-        const rows = users.filter(u => (!q || `${u.display_name} ${u.email}`.toLowerCase().includes(q))
+    /**
+     * Lista de usuarios: filtros por estado con conteo, orden y filas que se expanden.
+     * @param {object[]} users  ya sin las cuentas de superadmin si así se eligió
+     * @param {{search?: string, status?: string, sort?: string}} opts
+     */
+    renderAdminUsers(users, { search = '', status = '', sort = 'actividad' } = {}) {
+        const counts = users.reduce((acc, u) => { const id = userStatus(u).id; acc[id] = (acc[id] || 0) + 1; return acc; }, {});
+        set('adminFilters', [['', 'Todos', users.length], ...STATUS_FILTERS.map(([id, label]) => [id, label, counts[id] || 0])]
+            .map(([id, label, n]) => `
+                <button type="button" data-admin-filter="${id}" aria-pressed="${id === status}"
+                    class="px-3 py-1.5 rounded-full border text-sm font-semibold transition-colors ${id === status ? 'bg-primary text-darker border-primary' : 'border-gray-700 text-gray-300 hover:border-gray-500'}">
+                    ${escapeHTML(label)} <span class="${id === status ? 'text-darker/70' : 'text-gray-500'}">${n}</span>
+                </button>`).join(''));
+
+        const q = search.toLowerCase().trim();
+        const rows = users.filter(u => (!q || `${u.display_name || ''} ${u.email || ''}`.toLowerCase().includes(q))
             && (!status || userStatus(u).id === status));
+        rows.sort(SORTS[sort] || SORTS.actividad);
+        set('adminCount', rows.length === users.length ? `${users.length} ${users.length === 1 ? 'usuario' : 'usuarios'}` : `${rows.length} de ${users.length}`);
+
         set('adminUsers', rows.length ? rows.map(u => {
             const st = userStatus(u);
-            const cell = (label, value) => `<div><dt class="text-[11px] text-gray-400">${label}</dt><dd class="text-sm text-gray-100">${escapeHTML(value)}</dd></div>`;
+            const name = u.display_name || (u.email || '').split('@')[0] || 'Sin nombre';
+            const fact = (label, value) => `<div><dt class="text-[11px] text-gray-500">${label}</dt><dd class="text-sm text-gray-100">${escapeHTML(String(value))}</dd></div>`;
             return `
-            <article class="bg-darker border border-gray-800 rounded-xl p-4">
-                <div class="flex justify-between items-start gap-3 mb-3">
-                    <div class="min-w-0">
-                        <p class="font-semibold text-white truncate">${escapeHTML(u.display_name || 'Sin nombre')}${u.is_admin ? ' <span class="text-xs text-primary">(superadmin)</span>' : ''}</p>
-                        <p class="text-xs text-gray-400 truncate">${escapeHTML(u.email)}</p>
-                    </div>
-                    ${badge(st.label, st.css)}
-                </div>
-                <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    ${cell('Última actividad', ago(u.last_activity_at))}
-                    ${cell('Último inicio de sesión', ago(u.last_sign_in_at))}
-                    ${cell('Días que abrió (30)', u.active_days_30)}
-                    ${cell('Alta', fmtDate(u.created_at))}
-                    ${cell('Entrenos (30 días)', u.sessions_30)}
-                    ${cell('Entrenos totales', u.sessions_total)}
-                    ${cell('Último entreno', fmtDate(u.last_session))}
-                    ${cell('Rutina / Buzón', `${u.routine_exercises} ejercicios / ${u.feedback_count}`)}
+            <details class="group bg-darker border border-gray-800 rounded-xl open:border-gray-700">
+                <summary class="flex items-center gap-3 p-3 sm:p-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                    <span class="w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 border ${st.css}">${escapeHTML(name.slice(0, 2).toUpperCase())}</span>
+                    <span class="min-w-0 flex-1">
+                        <span class="flex items-center gap-2 min-w-0">
+                            <span class="font-semibold text-white truncate">${escapeHTML(name)}</span>
+                            ${u.is_admin ? '<span class="text-[11px] text-primary flex-shrink-0">superadmin</span>' : ''}
+                        </span>
+                        <span class="block text-xs text-gray-400 truncate">${escapeHTML(u.email || '')}</span>
+                        <span class="block text-xs text-gray-300 mt-1">${escapeHTML(trainingLine(u))}</span>
+                    </span>
+                    <span class="flex flex-col items-end gap-1 flex-shrink-0">
+                        ${badge(st.label, st.css)}
+                        <span class="text-[11px] text-gray-500 whitespace-nowrap">${escapeHTML(ago(lastSeen(u)))}</span>
+                    </span>
+                    <i class="ph ph-caret-down text-gray-500 transition-transform group-open:rotate-180 hidden sm:block"></i>
+                </summary>
+                <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 pb-4 pt-3 border-t border-gray-800">
+                    ${fact('Se registró', fmtDate(u.created_at))}
+                    ${fact('Último inicio de sesión', ago(u.last_sign_in_at))}
+                    ${fact('Días que abrió la app (30)', u.active_days_30 || 0)}
+                    ${fact('Último entreno', fmtDate(u.last_session))}
+                    ${fact('Entrenos este mes', u.sessions_30 || 0)}
+                    ${fact('Entrenos en total', u.sessions_total || 0)}
+                    ${fact('Ejercicios en su rutina', u.routine_exercises || 0)}
+                    ${fact('Mensajes al buzón', u.feedback_count || 0)}
                 </dl>
-            </article>`;
-        }).join('') : empty('Ningún usuario coincide con el filtro.'));
+            </details>`;
+        }).join('') : empty(users.length ? 'Ningún usuario coincide con la búsqueda o el filtro.' : 'Todavía no hay usuarios (sin contar tus cuentas de superadmin).'));
     },
 
     renderAdminFeedback(list, users) {

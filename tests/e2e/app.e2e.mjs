@@ -517,7 +517,24 @@ await step('Superadmin: ve usuarios, uso y responde el buzón', async () => {
     assert(await visible('[data-target="admin"]'), 'El superadmin no ve su pestaña');
     await tab('admin');
     await wait(200);
-    assert((await text('#adminUsers')).includes('atleta@test.com'), 'Sin usuarios');
+    // Las cuentas de superadmin (la propia) no cuentan por defecto
+    let list = await text('#adminUsers');
+    assert(list.includes('otra@test.com') && !list.includes('atleta@test.com'), 'Debía ocultar al superadmin: ' + list);
+    assert((await text('#adminStats')).includes('1'), 'Resumen sin filtrar');
+    await page.click('#adminShowAdmins');
+    await wait(100);
+    assert((await text('#adminUsers')).includes('atleta@test.com'), 'No se incluyó al superadmin');
+    assert((await text('#adminCount')).includes('2 usuarios'), 'Conteo: ' + (await text('#adminCount')));
+    await page.click('[data-admin-filter="nunca"]');
+    await wait(100);
+    assert((await text('#adminUsers')).includes('Ningún usuario'), 'Filtro por estado');
+    await page.click('[data-admin-filter=""]');
+    await page.select('#adminSort', 'nombre');
+    await wait(100);
+    list = await text('#adminUsers');
+    assert(list.indexOf('Atleta') < list.indexOf('Otra'), 'Orden por nombre: ' + list);
+    await page.click('#adminUsers details summary');
+    assert(await page.$('#adminUsers details[open]'), 'No se expande el detalle');
     assert((await text('#adminUsage')).includes('Guardar entrenamiento'), 'Sin uso: ' + (await text('#adminUsage')));
     await page.select('#adminFeedback .fb-status', 'planeada');
     await typeInto('#adminFeedback .fb-reply', 'Va en la próxima versión');

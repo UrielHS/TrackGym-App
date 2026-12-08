@@ -13,6 +13,7 @@ import {
 } from '../../src/modules/analytics.js';
 import { escapeHTML, sanitizeText, normalizeExerciseName, isValidDateString, sanitizeDuration } from '../../src/utils/sanitize.js';
 import { WorkoutsService, parseDateText } from '../../src/services/workouts.service.js';
+import { lastSeen, userStatus } from '../../src/modules/panels.js';
 import { compareExercises, inferMuscle, findIssues, unifyExercises, knownMuscle } from '../../src/modules/exercises.js';
 
 const localISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -165,4 +166,16 @@ test('revisor: unificar no muta la entrada, conserva series y actualiza la rutin
     assert.equal(r.routine.active[0].muscle, 'Hombro');
     assert.equal(knownMuscle('PRESS MILITAR', r.sessions, r.routine), 'Hombro');
     assert.deepEqual(findIssues(r.sessions, r.routine), []);
+});
+
+test('Superadmin: el estado usa la señal más reciente (actividad, inicio de sesión o entreno)', () => {
+    const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString();
+    // Entrenó antes de que existiera la medición de uso: no es "Nunca entró"
+    const veterano = { last_activity_at: null, last_sign_in_at: daysAgo(40), last_session: daysAgo(3).slice(0, 10), sessions_total: 20 };
+    assert.equal(userStatus(veterano).id, 'activo');
+    assert.equal(lastSeen(veterano).slice(0, 10), daysAgo(3).slice(0, 10));
+    assert.equal(userStatus({ sessions_total: 0 }).id, 'nunca');
+    assert.equal(userStatus({ last_sign_in_at: daysAgo(1), sessions_total: 0 }).id, 'sin_entrenar');
+    assert.equal(userStatus({ last_sign_in_at: daysAgo(10), sessions_total: 2 }).id, 'riesgo');
+    assert.equal(userStatus({ last_activity_at: daysAgo(45), sessions_total: 2 }).id, 'inactivo');
 });

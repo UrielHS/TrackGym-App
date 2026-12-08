@@ -31,6 +31,8 @@ const state = {
     loadingUserId: null,
     isAdmin: false,
     adminUsers: [],
+    adminUsage: [],
+    adminFilter: '',
     muscleTouched: false, // el usuario eligió el grupo a mano para el ejercicio actual
     reviewSelected: new Set(),
     reviewUndo: null,
@@ -366,6 +368,8 @@ function handleUserLoggedOut() {
     state.ghostMatchedMuscle = null;
     state.dataLoaded = false;
     state.adminUsers = [];
+    state.adminUsage = [];
+    state.adminFilter = '';
     state.reviewSelected.clear();
     state.reviewUndo = null;
     mustSetPassword = false;
@@ -373,7 +377,7 @@ function handleUserLoggedOut() {
     renderAccount();
     resetMuscleChoice();
     setAdmin(false);
-    ['adminStats', 'adminUsers', 'adminUsage', 'adminFeedback', 'feedbackList', 'exerciseReview'].forEach(id => {
+    ['adminStats', 'adminUsers', 'adminUsage', 'adminFeedback', 'adminFilters', 'adminCount', 'feedbackList', 'exerciseReview'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = '';
     });
@@ -1554,9 +1558,21 @@ async function handleFeedbackSubmit(e) {
     }
 }
 
+/** Usuarios que cuentan en el panel: por defecto sin las cuentas de superadmin (las tuyas). */
+function visibleAdminUsers() {
+    const withAdmins = document.getElementById('adminShowAdmins')?.checked;
+    return withAdmins ? state.adminUsers : state.adminUsers.filter(u => !u.is_admin);
+}
+
 function renderAdminUsers() {
     if (!state.isAdmin) return;
-    Panels.renderAdminUsers(state.adminUsers, document.getElementById('adminSearch')?.value, document.getElementById('adminStatus')?.value);
+    const users = visibleAdminUsers();
+    Panels.renderAdminSummary(users, state.adminUsage);
+    Panels.renderAdminUsers(users, {
+        search: document.getElementById('adminSearch')?.value,
+        status: state.adminFilter,
+        sort: document.getElementById('adminSort')?.value
+    });
 }
 
 async function loadAdmin() {
@@ -1565,7 +1581,7 @@ async function loadAdmin() {
         const [users, usage, feedback] = await Promise.all([AdminService.fetchUsers(), AdminService.fetchUsage(), FeedbackService.fetch()]);
         if (!state.isAdmin) return;
         state.adminUsers = users;
-        Panels.renderAdminSummary(users, usage);
+        state.adminUsage = usage;
         renderAdminUsers();
         Panels.renderAdminFeedback(feedback, users);
     } catch (err) {
@@ -2255,7 +2271,14 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('exerciseReview')?.addEventListener('change', handleReviewPick);
     document.getElementById('feedbackForm')?.addEventListener('submit', handleFeedbackSubmit);
     document.getElementById('adminSearch')?.addEventListener('input', renderAdminUsers);
-    document.getElementById('adminStatus')?.addEventListener('change', renderAdminUsers);
+    document.getElementById('adminSort')?.addEventListener('change', renderAdminUsers);
+    document.getElementById('adminShowAdmins')?.addEventListener('change', renderAdminUsers);
+    document.getElementById('adminFilters')?.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-admin-filter]');
+        if (!chip) return;
+        state.adminFilter = chip.dataset.adminFilter;
+        renderAdminUsers();
+    });
     document.getElementById('adminFeedback')?.addEventListener('click', handleAdminFeedbackClick);
 
     // Delegación para botones dinámicos en Navbar
