@@ -255,12 +255,13 @@
         <!-- Crear contraseña (invitación o recuperación) -->
         <div id="setPasswordModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black bg-opacity-75 p-4">
             <form id="setPasswordForm" class="bg-card border border-gray-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-                <h3 class="text-xl font-bold text-white">Crea tu contraseña</h3>
+                <h3 id="setPasswordTitle" class="text-xl font-bold text-white">Crea tu contraseña</h3>
                 <p class="text-sm text-gray-400">La usarás con tu correo para entrar a Ferro.</p>
                 <div id="setPasswordError" role="alert" class="hidden p-3 bg-danger/10 border border-danger/40 text-danger text-sm rounded-xl"></div>
                 <div><label for="newPassword" class="block text-sm text-gray-400 mb-1">Contraseña</label><input type="password" id="newPassword" required minlength="6" autocomplete="new-password" class="w-full bg-darker border border-gray-700 rounded-xl p-3 text-white text-sm outline-none focus:border-primary"></div>
                 <div><label for="newPasswordConfirm" class="block text-sm text-gray-400 mb-1">Repite la contraseña</label><input type="password" id="newPasswordConfirm" required autocomplete="new-password" class="w-full bg-darker border border-gray-700 rounded-xl p-3 text-white text-sm outline-none focus:border-primary"></div>
                 <button type="submit" id="btnSetPassword" class="w-full bg-primary hover:bg-primary-600 text-darker font-bold py-3 rounded-xl">Guardar contraseña</button>
+                <button type="button" id="btnCancelSetPassword" class="hidden w-full text-gray-400 hover:text-white font-semibold py-2">Cancelar</button>
             </form>
         </div>
 
@@ -686,6 +687,23 @@
             </div>
 
             <div class="grid grid-cols-1 gap-6">
+                <!-- Cuenta -->
+                <div id="accountCard" class="hidden glass-card rounded-2xl p-6 shadow-xl border border-gray-800">
+                    <h3 class="text-xl font-bold mb-1 flex items-center"><i class="ph ph-user-circle text-primary mr-2"></i> Tu cuenta</h3>
+                    <p class="text-sm text-gray-400 mb-5">Correo actual: <span id="accountEmail" class="text-white font-semibold break-all"></span></p>
+                    <form id="changeEmailForm" class="space-y-3">
+                        <label for="newEmail" class="block text-sm text-gray-400">Correo nuevo</label>
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <input type="email" id="newEmail" required autocomplete="email" placeholder="tucorreo@ejemplo.com" class="flex-1 min-w-0 bg-darker border border-gray-700 rounded-lg p-3 text-white text-sm outline-none focus:border-primary">
+                            <button type="submit" id="btnChangeEmail" class="bg-primary hover:bg-primary-600 text-darker font-bold px-4 py-3 rounded-lg">Cambiar correo</button>
+                        </div>
+                        <p id="changeEmailMessage" role="status" class="hidden text-sm rounded-lg p-3"></p>
+                    </form>
+                    <button type="button" id="btnChangePassword" class="mt-5 w-full flex items-center justify-center py-3 bg-darker hover:bg-gray-800 border border-gray-700 rounded-lg text-white font-semibold transition-colors">
+                        <i class="ph ph-lock-key mr-2 text-lg"></i> Cambiar contraseña
+                    </button>
+                </div>
+
                 <!-- Excel Data -->
                 <div class="glass-card rounded-2xl p-6 shadow-xl border border-gray-800">
                     <h3 class="text-xl font-bold mb-4 flex items-center"><i class="ph ph-file-xls text-accent mr-2"></i> Excel (Respaldo e Importación Segura)</h3>

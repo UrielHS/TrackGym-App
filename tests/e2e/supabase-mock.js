@@ -102,8 +102,19 @@
                 emit('SIGNED_IN');
                 return { data: { user, session }, error: null };
             },
-            async updateUser({ password }) {
-                users.find(u => u.id === session.user.id).password = password;
+            async updateUser({ password, email }, opts) {
+                const me = users.find(u => u.id === session.user.id);
+                if (password) me.password = password;
+                if (email) {
+                    if (users.some(u => u.email === email && u.id !== me.id)) return { data: {}, error: { message: 'A user with this email address has already been registered' } };
+                    // Como Supabase con "Confirm email" desactivado: el cambio se aplica al momento
+                    window.__mockEmailRedirect = opts?.emailRedirectTo;
+                    me.email = email;
+                    session.user = { ...session.user, email };
+                    const profile = db.profiles.find(p => p.id === me.id);
+                    if (profile) profile.email = email;
+                    emit('USER_UPDATED');
+                }
                 persist();
                 return { data: { user: session.user }, error: null };
             },

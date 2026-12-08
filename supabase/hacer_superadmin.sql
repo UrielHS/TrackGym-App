@@ -10,7 +10,8 @@ BEGIN
         RAISE EXCEPTION 'No existe una cuenta con el correo %. Regístrate primero en la app.', v_email;
     END IF;
     -- La contraseña del seed es pública en el repositorio: con ella cualquiera sería superadmin
-    IF v_user.encrypted_password = extensions.crypt('admin123', v_user.encrypted_password) THEN
+    IF v_user.encrypted_password = extensions.crypt('TrackGym2026!', v_user.encrypted_password)
+       OR v_user.encrypted_password = extensions.crypt('admin123', v_user.encrypted_password) THEN
         RAISE EXCEPTION 'Esta cuenta aún usa la contraseña publicada en el repositorio. Cámbiala primero.';
     END IF;
     INSERT INTO public.app_admins (user_id) VALUES (v_user.id) ON CONFLICT DO NOTHING;
