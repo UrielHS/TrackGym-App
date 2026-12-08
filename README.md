@@ -55,6 +55,12 @@ La prueba E2E sustituye el CDN de supabase-js por un cliente en memoria (`tests/
 
 El rol vive en `app_admins`, sin escritura desde la app. El superadmin ve correo, actividad y conteos; no pesos ni notas.
 
+### Eliminar cuenta y aviso de privacidad
+
+- Ejecuta una vez [`supabase/borrar_cuenta.sql`](supabase/borrar_cuenta.sql). Crea `delete_my_account()`, que solo borra la cuenta de quien la llama. Sin ese script, el botón **Ajustes → Eliminar mi cuenta** avisa que la función aún no está activa.
+- [`privacidad.html`](privacidad.html) se publica en `/privacidad`. **Antes de publicarlo, llena los datos marcados entre corchetes**: responsable, domicilio y correo de contacto.
+- La guía se publica en `/docs/guia/` y se enlaza desde el registro, Ajustes y el menú de escritorio.
+
 ### Cambiar correo y contraseña
 
 En **Ajustes → Tu cuenta** cada usuario puede cambiar su correo y su contraseña. Ejecuta una vez [`supabase/correo_perfil.sql`](supabase/correo_perfil.sql) para que el perfil guarde el correo nuevo.

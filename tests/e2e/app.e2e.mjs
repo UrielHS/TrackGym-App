@@ -255,6 +255,15 @@ await step('Dashboard: estadísticas, recuperación, gráficas y cambio de ejerc
     assert(/Fatigado/i.test(fatigue), 'Mapa de fatiga: ' + fatigue);
     const options = await page.$$eval('#chartExerciseSelect option', o => o.map(x => x.value));
     assert(options.length === 2, 'Opciones de gráfica: ' + options);
+    assert(await page.$('#chartExerciseSelect optgroup'), 'Los ejercicios no se agrupan por músculo');
+    const muscles = await page.$$eval('#chartMuscleSelect option', o => o.map(x => x.textContent));
+    assert(muscles[0].includes('Todos') && muscles.length === 3, 'Filtro por músculo: ' + muscles);
+    await page.select('#chartMuscleSelect', 'Espalda');
+    await wait(100);
+    const backOnly = await page.$$eval('#chartExerciseSelect option', o => o.map(x => x.value));
+    assert(backOnly.length === 1 && backOnly[0] === 'Remo con Barra', 'Filtro Espalda: ' + backOnly);
+    await page.select('#chartMuscleSelect', '');
+    await wait(100);
     const before = await page.evaluate(() => window.Chart.getChart('progressChart')?.data.datasets[0].data.join());
     await page.select('#chartExerciseSelect', 'Remo con Barra');
     await wait(200);
@@ -455,6 +464,76 @@ await step('Historial: se puede corregir el grupo muscular de un registro', asyn
     assert(m === 'Espalda', 'Grupo: ' + m);
 });
 
+await step('Historial: mover un ejercicio a otro día sin arrastrar el resto', async () => {
+    // Un día con dos entrenamientos juntos, como el que se mezcló
+    await page.evaluate(() => {
+        const s = window.__mockDb.gym_sessions.find(x => x.date === '2026-01-15');
+        return window.appHandler.openEditExerciseModal('2026-03-05', 0);
+    });
+    await page.$eval('#editExerciseDate', el => { el.value = '2026-01-15'; });
+    await page.evaluate(() => window.saveEditExercise());
+    await wait(400);
+    let db = await page.evaluate(() => window.__mockDb.gym_sessions);
+    const joined = db.find(s => s.date === '2026-01-15');
+    assert(!db.some(s => s.date === '2026-03-05'), 'Quedó el día vacío');
+    assert(joined.exercises.length === 2, 'No se juntó: ' + JSON.stringify(joined));
+    const moved = joined.exercises[1].name;
+    // Separarlo: solo ese ejercicio regresa a su día
+    await page.evaluate(() => window.appHandler.openEditExerciseModal('2026-01-15', 1));
+    await page.$eval('#editExerciseDate', el => { el.value = '2026-03-05'; });
+    await page.evaluate(() => window.saveEditExercise());
+    await wait(400);
+    db = await page.evaluate(() => window.__mockDb.gym_sessions);
+    assert(db.find(s => s.date === '2026-03-05')?.exercises.map(x => x.name).join() === moved, 'Destino: ' + JSON.stringify(db));
+    assert(db.find(s => s.date === '2026-01-15').exercises.length === 1, 'Origen no quedó con 1');
+});
+
+await step('La fecha de registro se pone al día si la app quedó abierta desde ayer', async () => {
+    await page.evaluate(() => {
+        const input = document.getElementById('inputDate');
+        input.value = '2020-01-01'; // como si la pestaña se hubiera abierto otro día
+        window.startWorkout();
+    });
+    const d = await page.evaluate(() => document.getElementById('inputDate').value);
+    const today = await page.evaluate(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; });
+    assert(d === today, 'Fecha vieja: ' + d);
+    await page.evaluate(() => window.finishWorkout()); // vacío: se cancela (el diálogo se acepta)
+    await wait(150);
+    // Si el usuario elige otra fecha a propósito, se respeta
+    await page.evaluate(() => {
+        const input = document.getElementById('inputDate');
+        input.value = '2026-01-02';
+        input.dispatchEvent(new Event('change'));
+        window.startWorkout();
+    });
+    assert((await page.evaluate(() => document.getElementById('inputDate').value)) === '2026-01-02', 'No respetó la fecha elegida');
+    await page.evaluate(() => window.finishWorkout());
+    await wait(150);
+});
+
+await step('Entrenamiento olvidado abierto desde otro día: se cierra en su día y el nuevo va a hoy', async () => {
+    const old = { startTime: Date.now() - 3 * 86400000, date: '2026-01-04', exercises: [{ name: 'Hip thrust', muscle: 'Glúteo', sets: [{ reps: 10, weight: 60, unit: 'kg', isDropSet: false }] }] };
+    await page.evaluate(w => localStorage.setItem('hypertrack_active_workout', JSON.stringify(w)), old);
+    await page.reload({ waitUntil: 'networkidle2' });
+    await page.waitForSelector('#btnNavbarSignOut', { timeout: 8000 });
+    await wait(400);
+    await tab('add');
+    await typeInto('#inputName', 'Remo con Barra');
+    await page.select('#inputMuscle', 'Espalda');
+    await fillSet('#setsContainer', 0, 8, 55);
+    await page.click('#addExerciseForm button[type=submit]');
+    await wait(500);
+    const db = await page.evaluate(() => window.__mockDb.gym_sessions);
+    const closed = db.find(s => s.date === '2026-01-04');
+    assert(closed?.exercises.map(e => e.name).join() === 'Hip thrust', 'El olvidado no quedó en su día: ' + JSON.stringify(closed));
+    assert(!closed.duration, 'Duración falsa de días: ' + closed.duration);
+    const today = await page.evaluate(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; });
+    const active = await page.evaluate(() => JSON.parse(localStorage.getItem('hypertrack_active_workout')));
+    assert(active.date === today && active.exercises.length === 1 && active.exercises[0].name === 'Remo con Barra', 'El nuevo no empezó hoy: ' + JSON.stringify(active));
+    await page.evaluate(() => window.finishWorkout());
+    await wait(400);
+});
+
 await step('Revisor: detecta, unifica, falla sin perder datos y deshace', async () => {
     await tab('add');
     for (const [n, g] of [['Curl con mancuerna', 'Bicep'], ['curl mancuernas', 'Pecho']]) {
@@ -617,6 +696,55 @@ await step('Borrar todos los registros', async () => {
     await page.evaluate(() => window.deleteAllRecords());
     await wait(300);
     assert((await page.evaluate(() => window.__mockDb.gym_sessions.length)) === 0, 'Quedan sesiones');
+});
+
+await step('Guía y aviso de privacidad: enlazados y publicados', async () => {
+    await tab('settings');
+    const links = await page.$$eval('#settings a', a => a.map(x => x.getAttribute('href')));
+    assert(links.includes('/docs/guia/') && links.includes('/privacidad'), 'Enlaces en Ajustes: ' + links);
+    for (const path of ['privacidad', 'docs/guia/', 'docs/guia/Guia-de-usuario-Ferro.pdf']) {
+        const status = await page.evaluate(async p => (await fetch(p)).status, BASE + path);
+        assert(status === 200, `${path}: ${status}`);
+    }
+    const guide = await browser.newPage();
+    await guide.goto(BASE + 'docs/guia/', { waitUntil: 'networkidle2' });
+    // Las imágenes cargan al hacer scroll: se comprueba que cada archivo exista
+    const broken = await guide.$$eval('img', async imgs => (await Promise.all(imgs.map(async i => (await fetch(i.src)).ok ? null : i.src))).filter(Boolean));
+    await guide.close();
+    assert(broken.length === 0, 'Imágenes rotas en la guía: ' + broken);
+});
+
+await step('Eliminar cuenta: pide contraseña y confirmación, y borra todo', async () => {
+    await tab('settings');
+    const me = await page.evaluate(() => JSON.parse(sessionStorage.getItem('__mock')).session.user);
+    await page.click('#btnOpenDeleteAccount');
+    assert(await page.$('#deleteAccountModal:not(.hidden)'), 'No abrió la ventana');
+    await typeInto('#deleteAccountPassword', 'mala');
+    await typeInto('#deleteAccountConfirm', 'borrar');
+    await page.click('#btnDeleteAccount');
+    await wait(200);
+    assert((await text('#deleteAccountError')).includes('ELIMINAR'), 'No pidió la palabra exacta');
+    await typeInto('#deleteAccountConfirm', 'eliminar');
+    await page.click('#btnDeleteAccount');
+    await wait(300);
+    assert((await text('#deleteAccountError')).includes('contraseña'), 'Aceptó una contraseña mala: ' + (await text('#deleteAccountError')));
+    await typeInto('#deleteAccountPassword', 'cambio99');
+    await page.click('#btnDeleteAccount');
+    await page.waitForSelector('#authModal:not(.hidden)', { timeout: 5000 })
+        .catch(async () => { throw new Error('No cerró la sesión: ' + (await text('#deleteAccountError'))); });
+    const left = await page.evaluate(id => {
+        const m = JSON.parse(sessionStorage.getItem('__mock'));
+        return [m.users.some(u => u.id === id), ...['profiles', 'gym_sessions', 'gym_routines', 'feedback'].map(t => m.db[t].some(r => (r.user_id ?? r.id) === id))];
+    }, me.id);
+    assert(!left.some(Boolean), 'Quedaron datos de la cuenta: ' + left);
+    const local = await page.evaluate(() => Object.keys(localStorage).filter(k => /hypertrack_(pending|active)|ferro_unsynced/.test(k) && localStorage.getItem(k) && localStorage.getItem(k) !== '[]'));
+    assert(local.length === 0, 'Quedaron datos en el dispositivo: ' + local);
+    await page.evaluate(() => window.appHandler.switchAuthTab('login'));
+    await typeInto('#loginEmail', me.email);
+    await typeInto('#loginPassword', 'cambio99');
+    await page.click('#btnLoginSubmit');
+    await wait(300);
+    assert((await text('#loginErrorBox')).includes('Credenciales incorrectas'), 'La cuenta sigue existiendo');
 });
 
 await step('Sin errores de JavaScript en toda la prueba', async () => {

@@ -75,6 +75,28 @@ export class AuthService {
         return { user, pending: (user?.email || '').toLowerCase() !== next };
     }
 
+    /**
+     * Elimina la cuenta propia y todos sus datos (supabase/borrar_cuenta.sql).
+     * Pide la contraseña otra vez: un teléfono desbloqueado no basta para borrar una cuenta.
+     */
+    static async deleteAccount(email, password) {
+        const supabase = await getSupabase();
+        const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
+        if (authError) {
+            const msg = (authError.message || '').toLowerCase();
+            throw new Error(msg.includes('invalid') ? 'La contraseña no es correcta.' : this.formatAuthError(authError).message);
+        }
+        const { error } = await supabase.rpc('delete_my_account');
+        if (error) {
+            const missing = error.code === 'PGRST202' || (error.message || '').includes('delete_my_account');
+            throw new Error(missing
+                ? 'Esta función aún no está activa. Pide ayuda al administrador de Ferro.'
+                : 'No se pudo eliminar la cuenta. Revisa tu conexión e inténtalo de nuevo.');
+        }
+        // La cuenta ya no existe en el servidor: solo queda limpiar la sesión de este dispositivo
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    }
+
     /** Envía el enlace para crear una contraseña nueva (vuelve a la app con type=recovery). */
     static async requestPasswordReset(email) {
         const supabase = await getSupabase();

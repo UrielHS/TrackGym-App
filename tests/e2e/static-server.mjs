@@ -23,7 +23,10 @@ export function startServer(port = 0) {
             res.writeHead(404);
             return res.end();
         }
-        const rel = normalize(urlPath === '/' ? '/index.html' : urlPath);
+        // Como Vercel con cleanUrls: /privacidad → privacidad.html, /docs/guia/ → docs/guia/index.html
+        let path = urlPath.endsWith('/') ? urlPath + 'index.html' : urlPath;
+        if (!extname(path)) path += '.html';
+        const rel = normalize(path);
         const file = join(ROOT, rel);
         if (!file.startsWith(ROOT)) {
             res.writeHead(403);

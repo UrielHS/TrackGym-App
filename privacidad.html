@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aviso de privacidad · Ferro</title>
+<meta name="description" content="Qué datos guarda Ferro, para qué los usa, con quién los comparte y cómo borrarlos.">
+<link rel="icon" href="/assets/brand/app-icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root {
+  --bg: #121110; --surface: #1A1917; --line: #2A2825;
+  --fg: #F4F1EC; --muted: #9A948A; --accent: #BE9B66; --warn: #CC8E4E;
+  --display: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #F4F1EC; --surface: #FBFAF7; --line: #DDD8CF;
+  --fg: #121110; --muted: #6B665E; --accent: #7E6034; --warn: #8F5B1D; color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg: #F4F1EC; --surface: #FBFAF7; --line: #DDD8CF;
+  --fg: #121110; --muted: #6B665E; --accent: #7E6034; --warn: #8F5B1D; color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16.5px/1.65 var(--display); -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 46rem; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left, 0px)) 4rem; }
+header.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.25rem; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--fg); text-decoration: none; }
+.brand svg { color: var(--accent); }
+.brand span { font-weight: 600; letter-spacing: 0.22em; }
+a { color: var(--accent); text-underline-offset: 3px; }
+.label { font: 500 0.72rem/1.2 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+h1 { font-size: clamp(2rem, 6vw, 2.8rem); line-height: 1.1; letter-spacing: -0.03em; margin: 2.5rem 0 0.75rem; text-wrap: balance; }
+h2 { font-size: 1.3rem; letter-spacing: -0.015em; margin: 2.5rem 0 0.75rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+p, li { color: var(--fg); }
+.lead { font-size: 1.12rem; color: var(--muted); margin: 0; }
+ul { padding-left: 1.2rem; } li { margin: 0.35rem 0; }
+.muted { color: var(--muted); }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.75rem; margin-top: 2rem; }
+.summary div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; }
+.summary b { display: block; margin-bottom: 0.25rem; }
+.summary span { color: var(--muted); font-size: 0.93rem; }
+.fill { color: var(--warn); font-weight: 600; }
+footer { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.88rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/" aria-label="Volver a Ferro">
+      <svg width="26" height="26" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="4.5" height="21" rx="0.75"/><rect x="6" y="6" width="14" height="4" rx="0.75"/><rect x="21.5" y="4" width="3.5" height="8" rx="0.75"/><rect x="6" y="15" width="9" height="4" rx="0.75"/><rect x="16.5" y="13" width="3.5" height="8" rx="0.75"/></svg>
+      <span>FERRO</span>
+    </a>
+    <a href="/">Volver a la app</a>
+  </header>
+
+  <span class="label" style="display:block;margin-top:2.5rem">Aviso de privacidad integral</span>
+  <h1 style="margin-top:.75rem">Tus datos de entrenamiento son tuyos</h1>
+  <p class="lead">Aquí explicamos qué guarda Ferro, para qué, quién más los procesa y cómo puedes descargarlos o borrarlos.</p>
+
+  <div class="summary">
+    <div><b>Sin publicidad</b><span>No vendemos ni rentamos tus datos y no usamos rastreadores de publicidad.</span></div>
+    <div><b>Solo tú ves tus pesos</b><span>Nadie más ve tus series, pesos ni notas, ni siquiera el administrador.</span></div>
+    <div><b>Te los llevas o los borras</b><span>Desde Ajustes descargas tu historial en Excel o eliminas tu cuenta.</span></div>
+  </div>
+
+  <h2>1. Quién es responsable</h2>
+  <p><span class="fill">[Nombre del responsable o razón social]</span>, con domicilio en <span class="fill">[domicilio para oír y recibir notificaciones]</span>, es responsable del uso y protección de tus datos personales en Ferro.</p>
+  <p>Para cualquier tema de privacidad escribe a <span class="fill">[correo de contacto]</span> o usa el <b>Buzón</b> dentro de la app.</p>
+
+  <h2>2. Qué datos guardamos</h2>
+  <ul>
+    <li><b>Cuenta:</b> correo electrónico, nombre que eliges mostrar, unidad preferida (kg o lb) y contraseña. La contraseña se guarda cifrada por nuestro proveedor de autenticación; nadie de Ferro puede verla.</li>
+    <li><b>Entrenamientos:</b> fechas, duración, ejercicios, grupo muscular, series, repeticiones, peso levantado y las notas que escribas.</li>
+    <li><b>Rutina:</b> los ejercicios que planeas por día.</li>
+    <li><b>Buzón:</b> las sugerencias, observaciones o errores que nos envías.</li>
+    <li><b>Uso de la app:</b> cuántas veces al día abres cada sección (por ejemplo, "abrió el historial 2 veces el 5 de diciembre"). No registra qué escribes ni qué pesos levantas.</li>
+    <li><b>Datos técnicos:</b> fecha de alta y de último inicio de sesión. Nuestros proveedores, como cualquier sitio web, registran tu dirección IP y tipo de navegador en sus bitácoras de seguridad.</li>
+  </ul>
+  <p>No te pedimos datos sensibles (como enfermedades, lesiones, peso corporal o datos financieros). Si decides escribir información de salud en tus notas, por ejemplo una lesión, se guarda como parte de tu registro, solo tú la ves y la puedes borrar en cualquier momento. Al escribirla nos das tu consentimiento para guardarla con ese fin.</p>
+
+  <h2>3. Para qué los usamos</h2>
+  <p><b>Finalidades necesarias</b> para darte el servicio:</p>
+  <ul>
+    <li>Crear y mantener tu cuenta, e iniciar sesión.</li>
+    <li>Guardar tus entrenamientos y tu rutina y sincronizarlos entre tus dispositivos.</li>
+    <li>Calcular tu progreso, recuperación muscular y sugerencias de carga.</li>
+    <li>Enviarte correos de la cuenta: confirmar tu correo o recuperar tu contraseña.</li>
+    <li>Atender lo que nos escribes en el Buzón.</li>
+  </ul>
+  <p><b>Finalidad adicional:</b> usar las métricas de uso para saber qué partes de Ferro sirven y cuáles mejorar. Si no quieres que tus datos se usen para esto, escríbenos; no afecta tu acceso a la app.</p>
+  <p>No usamos tus datos para publicidad, perfiles comerciales ni decisiones automatizadas que te afecten.</p>
+
+  <h2>4. Quién más los procesa</h2>
+  <p>Ferro usa proveedores que procesan datos <b>por nuestra cuenta</b> y solo para operar el servicio. No son transferencias para fines propios de ellos:</p>
+  <ul>
+    <li><b>Supabase:</b> base de datos y autenticación.</li>
+    <li><b>Vercel:</b> alojamiento de la aplicación web.</li>
+    <li><b>Brevo:</b> envío de correos de la cuenta.</li>
+    <li><b>CDN públicas</b> (Google Fonts, jsDelivr, unpkg, Tailwind y SheetJS): sirven fuentes y librerías de la app y, como cualquier sitio, reciben tu IP al descargarlas.</li>
+  </ul>
+  <p>Sus servidores pueden estar fuera de México. Solo compartiremos tus datos con autoridades cuando una ley o una orden válida nos obligue.</p>
+
+  <h2>5. Quién de Ferro ve tus datos</h2>
+  <p>El administrador de Ferro ve, para dar soporte y medir el uso: tu correo, tu nombre, fechas de alta y de actividad, cuántos entrenamientos llevas, cuántos ejercicios tiene tu rutina y tus mensajes del Buzón. <b>No ve tus pesos, series, repeticiones ni notas.</b></p>
+
+  <h2>6. En tu dispositivo</h2>
+  <p>Para funcionar sin señal en el gimnasio, Ferro guarda una copia de tus entrenamientos y del entrenamiento en curso en el almacenamiento del navegador. Se borra al cerrar sesión, salvo lo que aún no se haya subido, que queda apartado solo para tu cuenta hasta que vuelvas a entrar. No usamos cookies de publicidad ni de análisis de terceros.</p>
+
+  <h2>7. Tus derechos</h2>
+  <p>Puedes <b>acceder</b> a tus datos, <b>rectificarlos</b>, <b>cancelarlos</b> u <b>oponerte</b> a su uso (derechos ARCO), así como revocar tu consentimiento o limitar su uso. La mayoría lo haces tú mismo, al momento:</p>
+  <ul>
+    <li><b>Acceso:</b> Ajustes → Descargar historial (Excel).</li>
+    <li><b>Rectificación:</b> edita cualquier registro desde el Historial; cambia tu correo o contraseña en Ajustes → Tu cuenta.</li>
+    <li><b>Cancelación:</b> Ajustes → Zona de peligro → <b>Eliminar mi cuenta</b>. Borra tu cuenta y todos tus datos de nuestra base de forma inmediata e irreversible.</li>
+  </ul>
+  <p>Para cualquier otra solicitud escribe a <span class="fill">[correo de contacto]</span> con tu nombre, el correo de tu cuenta y qué necesitas. Te responderemos en un máximo de 20 días hábiles. Si consideras que no atendimos tu solicitud, puedes acudir a la autoridad de protección de datos personales competente.</p>
+
+  <h2>8. Cuánto tiempo los guardamos</h2>
+  <p>Mientras tengas tu cuenta. Al eliminarla, tus datos se borran de la base de datos al momento. Las copias de seguridad automáticas del proveedor y sus bitácoras se eliminan conforme a sus propios plazos de rotación.</p>
+
+  <h2>9. Cambios a este aviso</h2>
+  <p>Si cambia algo importante, lo publicaremos en esta página y lo avisaremos dentro de la app antes de que aplique.</p>
+
+  <footer><span>Ferro · Última actualización: diciembre 2026</span><a href="/docs/guia/">Guía de uso</a></footer>
+</div>
+</body>
+</html>

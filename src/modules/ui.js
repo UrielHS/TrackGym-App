@@ -210,29 +210,47 @@ export class UI {
      * Llena el selector de ejercicios únicos disponibles para la gráfica de 1RM.
      * @param {Array} sessions 
      */
+    /**
+     * Llena el selector de la gráfica de 1RM: filtro por músculo + ejercicios agrupados.
+     * Por defecto muestra el último ejercicio entrenado, no el primero del abecedario.
+     */
     static populateExerciseSelect(sessions) {
         const select = document.getElementById('chartExerciseSelect');
+        const muscleSelect = document.getElementById('chartMuscleSelect');
         if (!select) return;
 
-        const currentVal = select.value;
-        const exerciseNames = new Set();
-
-        (sessions || []).forEach(s => {
+        // Por ejercicio: su músculo y fecha más recientes
+        const info = new Map();
+        [...(sessions || [])].sort((x, y) => String(x.date).localeCompare(String(y.date))).forEach(s => {
             (s.exercises || []).forEach(e => {
-                if (e.name && e.name.trim()) exerciseNames.add(e.name.trim());
+                const name = (e.name || '').trim();
+                if (name) info.set(name, { muscle: e.muscle || 'General', last: s.date });
             });
         });
 
-        const sorted = Array.from(exerciseNames).sort();
-        select.innerHTML = sorted.map(name => `
-            <option value="${escapeHTML(name)}">${escapeHTML(name)}</option>
-        `).join('');
-
-        if (sorted.includes(currentVal)) {
-            select.value = currentVal;
-        } else if (sorted.length > 0) {
-            select.value = sorted[0];
+        if (muscleSelect) {
+            const counts = {};
+            info.forEach(v => { counts[v.muscle] = (counts[v.muscle] || 0) + 1; });
+            const current = muscleSelect.value;
+            const muscles = Object.keys(counts).sort((x, y) => x.localeCompare(y, 'es'));
+            muscleSelect.innerHTML = `<option value="">Todos los músculos (${info.size})</option>` +
+                muscles.map(m => `<option value="${escapeHTML(m)}">${escapeHTML(m)} (${counts[m]})</option>`).join('');
+            muscleSelect.value = muscles.includes(current) ? current : '';
         }
+        const muscle = muscleSelect?.value || '';
+
+        const names = [...info.keys()].filter(n => !muscle || info.get(n).muscle === muscle);
+        const byMuscle = {};
+        names.forEach(n => { (byMuscle[info.get(n).muscle] ??= []).push(n); });
+        const option = (n) => `<option value="${escapeHTML(n)}">${escapeHTML(n)}</option>`;
+        const groups = Object.keys(byMuscle).sort((x, y) => x.localeCompare(y, 'es'));
+        select.innerHTML = muscle
+            ? byMuscle[muscle]?.sort((x, y) => x.localeCompare(y, 'es')).map(option).join('') || ''
+            : groups.map(g => `<optgroup label="${escapeHTML(g)}">${byMuscle[g].sort((x, y) => x.localeCompare(y, 'es')).map(option).join('')}</optgroup>`).join('');
+
+        const currentVal = select.dataset.chosen || '';
+        const latest = names.slice().sort((x, y) => String(info.get(y).last).localeCompare(String(info.get(x).last)))[0];
+        select.value = names.includes(currentVal) ? currentVal : (latest || '');
     }
 
     /**

@@ -9,7 +9,7 @@ import { UI } from './modules/ui.js';
 import { Panels } from './modules/panels.js';
 import { buildCatalog, findIssues, knownMuscle, unifyExercises } from './modules/exercises.js';
 import { MUSCLE_GROUPS } from './modules/analytics.js';
-import { sanitizeText, sanitizeDuration, normalizeExerciseName, escapeHTML } from './utils/sanitize.js';
+import { sanitizeText, sanitizeDuration, normalizeExerciseName, escapeHTML, isValidDateString } from './utils/sanitize.js';
 
 // --- ESTADO GLOBAL AISLADO DE LA APLICACIÓN ---
 const state = {
@@ -43,6 +43,12 @@ const state = {
 function todayLocalISO() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** "sábado 28 de noviembre" a partir de YYYY-MM-DD (sin desfase por zona horaria). */
+function formatDateLong(iso) {
+    const d = new Date(`${iso}T12:00:00`);
+    return isNaN(d) ? iso : d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
 function persistLocal() {
@@ -203,6 +209,7 @@ function renderAccount() {
     if (!card) return;
     const user = state.currentUser;
     card.classList.toggle('hidden', !user);
+    document.getElementById('btnOpenDeleteAccount')?.classList.toggle('hidden', !user);
     document.getElementById('accountEmail').textContent = user?.email || '';
     const pending = user?.new_email;
     const box = document.getElementById('changeEmailMessage');
@@ -249,6 +256,48 @@ async function handleChangeEmail(e) {
         showAccountMessage(err.message, 'error');
     } finally {
         btn.disabled = false;
+    }
+}
+
+function openDeleteAccount() {
+    document.getElementById('deleteAccountForm')?.reset();
+    document.getElementById('deleteAccountError')?.classList.add('hidden');
+    document.getElementById('deleteAccountModal')?.classList.remove('hidden');
+}
+
+function closeDeleteAccount() {
+    document.getElementById('deleteAccountForm')?.reset();
+    document.getElementById('deleteAccountModal')?.classList.add('hidden');
+}
+
+async function handleDeleteAccount(e) {
+    e.preventDefault();
+    const box = document.getElementById('deleteAccountError');
+    const fail = msg => { box.textContent = msg; box.classList.remove('hidden'); };
+    box.classList.add('hidden');
+    if (document.getElementById('deleteAccountConfirm').value.trim().toUpperCase() !== 'ELIMINAR') {
+        return fail('Escribe ELIMINAR para confirmar.');
+    }
+    const user = state.currentUser;
+    if (!user?.email) return fail('Necesitas iniciar sesión.');
+    const btn = document.getElementById('btnDeleteAccount');
+    btn.disabled = true;
+    state.deletingAccount = true;
+    try {
+        await AuthService.deleteAccount(user.email, document.getElementById('deleteAccountPassword').value);
+        // Nada de esta cuenta debe quedar apartado en el dispositivo
+        state.activeWorkout = null;
+        ['hypertrack_pending_sync', 'hypertrack_active_workout', stashKey(user.id), `ferro_review_dismissed_${user.id}`]
+            .forEach(k => localStorage.removeItem(k));
+        closeDeleteAccount();
+        handleUserLoggedOut();
+        openAuthModal('signup');
+        UI.showToast('Tu cuenta y tus datos se eliminaron.', 'success');
+    } catch (err) {
+        fail(err.message);
+    } finally {
+        btn.disabled = false;
+        state.deletingAccount = false;
     }
 }
 
@@ -307,7 +356,14 @@ async function initAuth() {
 }
 
 async function handleAuthChange(event, session) {
+    if (state.deletingAccount) return; // La reautenticación y el cierre los maneja handleDeleteAccount
     if (event === 'SIGNED_OUT' || !session?.user) {
+        if (state.currentUser) handleUserLoggedOut();
+        return;
+    }
+    // Los eventos llegan diferidos: si la sesión ya se cerró (p. ej. cuenta eliminada), ignorar el aviso viejo
+    const current = await AuthService.getCurrentSession();
+    if (!current?.user) {
         if (state.currentUser) handleUserLoggedOut();
         return;
     }
@@ -374,6 +430,7 @@ function handleUserLoggedOut() {
     state.reviewUndo = null;
     mustSetPassword = false;
     closePasswordModal();
+    closeDeleteAccount();
     renderAccount();
     resetMuscleChoice();
     setAdmin(false);
@@ -672,8 +729,24 @@ function initWorkoutState() {
     updateWorkoutPanelUI();
 }
 
+/**
+ * La fecha del registro sigue al día de hoy mientras el usuario no elija otra.
+ * Antes se fijaba al abrir la app: si quedaba abierta hasta el día siguiente,
+ * el entrenamiento nuevo se sumaba al registro del día anterior.
+ */
+function refreshRegisterDate() {
+    const input = document.getElementById('inputDate');
+    if (!input || state.activeWorkout || input.dataset.userSet) return;
+    const today = todayLocalISO();
+    if (input.value !== today) {
+        input.value = today;
+        updateSuggestionsChips();
+    }
+}
+
 function startWorkout() {
     if (state.activeWorkout) return;
+    refreshRegisterDate();
     const dateInput = document.getElementById('inputDate');
     state.activeWorkout = {
         startTime: Date.now(),
@@ -684,7 +757,10 @@ function startWorkout() {
     updateWorkoutPanelUI();
     startWorkoutTimerUI();
     if (state.currentUser) AdminService.track('workout_start');
-    UI.showToast("Entrenamiento iniciado", "info");
+    const sameDay = state.gymData.find(s => s.date === state.activeWorkout.date);
+    UI.showToast(sameDay
+        ? `Ya tienes un registro el ${formatDateLong(sameDay.date)}: lo que agregues se sumará a ese día.`
+        : "Entrenamiento iniciado", "info");
 }
 
 function updateWorkoutPanelUI() {
@@ -790,7 +866,7 @@ function removeActiveWorkoutExercise(idx) {
     renderActiveWorkoutList();
 }
 
-async function finishWorkout() {
+async function finishWorkout({ skipMergeCheck = false } = {}) {
     if (!state.activeWorkout) return;
 
     if (state.activeWorkout.exercises.length === 0) {
@@ -808,10 +884,16 @@ async function finishWorkout() {
     const h = String(Math.floor(diff / 3600)).padStart(2, '0');
     const m = String(Math.floor((diff % 3600) / 60)).padStart(2, '0');
     const s = String(diff % 60).padStart(2, '0');
-    const durationStr = h === '00' ? `${m}:${s}` : `${h}:${m}:${s}`;
+    // Más de 6 h abierto: casi seguro se olvidó cerrar; mejor sin duración que una falsa
+    const durationStr = diff > 6 * 3600 ? '' : (h === '00' ? `${m}:${s}` : `${h}:${m}:${s}`);
     const date = state.activeWorkout.date;
 
     let session = state.gymData.find(s => s.date === date);
+    if (session && !skipMergeCheck && !confirm(`Ya tienes un registro el ${formatDateLong(date)} (${sessionMuscles(session)}). ¿Sumar estos ejercicios a ese día?
+
+Cancelar: el entrenamiento sigue abierto para que cambies la fecha en Registrar.`)) {
+        return;
+    }
     if (session) {
         session.exercises.push(...state.activeWorkout.exercises);
         if (!session.duration) session.duration = durationStr;
@@ -832,6 +914,9 @@ async function finishWorkout() {
     state.activeWorkout = null;
     localStorage.removeItem('hypertrack_active_workout');
     if (state.workoutTimerInterval) clearInterval(state.workoutTimerInterval);
+    const dateField = document.getElementById('inputDate');
+    if (dateField) delete dateField.dataset.userSet;
+    refreshRegisterDate();
 
     stopRestTimer();
     updateWorkoutPanelUI();
@@ -1241,8 +1326,30 @@ function copyGhostSets() {
     UI.showToast(`Cargas de "${exName}" precargadas`, "success");
 }
 
-function handleAddSubmit(e) {
+/** Entrenamiento que quedó abierto desde otro día (más de 12 h y con fecha distinta a hoy). */
+function isStaleWorkout(w = state.activeWorkout) {
+    return Boolean(w) && w.date !== todayLocalISO() && Date.now() - (w.startTime || 0) > 12 * 3600 * 1000;
+}
+
+/** Músculos de un día ya registrado, para que el usuario reconozca de qué sesión se trata. */
+function sessionMuscles(session) {
+    return [...new Set((session?.exercises || []).map(e => e.muscle).filter(Boolean))].join(', ') || 'sin grupo';
+}
+
+async function handleAddSubmit(e) {
     e.preventDefault();
+
+    if (isStaleWorkout()) {
+        const old = formatDateLong(state.activeWorkout.date);
+        if (confirm(`Tienes un entrenamiento abierto desde el ${old}. ¿Lo guardo en ese día y empiezo uno nuevo hoy con este ejercicio?
+
+Cancelar: este ejercicio se suma al del ${old}.`)) {
+            await finishWorkout({ skipMergeCheck: true });
+            const input = document.getElementById('inputDate');
+            if (input) delete input.dataset.userSet;
+            refreshRegisterDate();
+        }
+    }
 
     if (!state.activeWorkout) {
         startWorkout();
@@ -1667,6 +1774,9 @@ async function saveEditDate() {
     if (oldIndex === -1) return;
 
     const existingIndex = state.gymData.findIndex(s => s.date === newDate);
+    if (existingIndex > -1 && !confirm(`Ya tienes un registro el ${formatDateLong(newDate)} (${sessionMuscles(state.gymData[existingIndex])}). Las dos sesiones quedarán juntas en ese día. ¿Continuar?`)) {
+        return;
+    }
     if (existingIndex > -1) {
         // Fusionar sesiones del mismo día
         state.gymData[existingIndex].exercises.push(...state.gymData[oldIndex].exercises);
@@ -1769,6 +1879,11 @@ function openEditExerciseModal(date, index) {
                 <select id="editExerciseMuscle" class="w-full bg-dark border border-gray-700 rounded-lg p-3 text-white focus:border-primary outline-none">
                     ${[...new Set([...MUSCLE_GROUPS, ex.muscle || 'General'])].map(m => `<option value="${escapeHTML(m)}" ${m === (ex.muscle || 'General') ? 'selected' : ''}>${escapeHTML(m)}</option>`).join('')}
                 </select>
+            </div>
+            <div>
+                <label for="editExerciseDate" class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Fecha</label>
+                <input type="date" id="editExerciseDate" value="${escapeHTML(date)}" max="${todayLocalISO()}" class="w-full bg-dark border border-gray-700 rounded-lg p-3 text-white focus:border-primary outline-none">
+                <p class="text-xs text-gray-500 mt-1">Cámbiala para mover solo este ejercicio a otro día.</p>
             </div>
             <div>
                 <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Notas</label>
@@ -1880,12 +1995,44 @@ async function saveEditExercise() {
     ex.note = sanitizeText(noteInput?.value || '', 500);
     ex.sets = newSets;
 
+    const newDate = document.getElementById('editExerciseDate')?.value;
+    if (newDate && newDate !== session.date && isValidDateString(newDate)) {
+        return moveExerciseToDate(session, state.editingExerciseIndex, newDate);
+    }
+
     const ok = await saveSessionToCloud(session);
 
     persistLocal();
     closeEditExerciseModal();
     refreshActiveView();
     if (ok) UI.showToast("Registro actualizado", "success");
+}
+
+/** Mueve un ejercicio a otro día (lo crea si no existe). Guarda el destino antes de tocar el origen. */
+async function moveExerciseToDate(source, index, newDate) {
+    const [ex] = source.exercises.splice(index, 1);
+    let target = state.gymData.find(s => s.date === newDate);
+    if (!target) {
+        target = { date: newDate, duration: '', exercises: [] };
+        state.gymData.push(target);
+    }
+    target.exercises.push(ex);
+
+    let ok = await saveSessionToCloud(target);
+    if (source.exercises.length === 0) {
+        state.gymData.splice(state.gymData.indexOf(source), 1);
+        if (ok) {
+            setPendingDates(getPendingDates().filter(d => d !== source.date));
+            ok = await syncCloud(() => WorkoutsService.deleteSession(source.date, state.currentUser.id));
+        }
+    } else {
+        ok = (await saveSessionToCloud(source)) && ok;
+    }
+
+    persistLocal();
+    closeEditExerciseModal();
+    refreshActiveView();
+    if (ok) UI.showToast(`${ex.name} se movió al ${formatDateLong(newDate)}`, "success");
 }
 
 async function deleteExercise(date, index) {
@@ -2211,6 +2358,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (inputDate) {
         inputDate.value = todayLocalISO();
         inputDate.addEventListener('change', () => {
+            if (inputDate.value && inputDate.value !== todayLocalISO()) inputDate.dataset.userSet = '1';
+            else delete inputDate.dataset.userSet;
             updateSuggestionsChips();
             if (state.activeWorkout && inputDate.value) {
                 state.activeWorkout.date = inputDate.value;
@@ -2219,6 +2368,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') refreshRegisterDate();
+    });
+
     // Chips de rutina sugerida (delegación: evita inyectar nombres en atributos onclick)
     document.getElementById('suggestionsList')?.addEventListener('click', (e) => {
         const chip = e.target.closest('[data-suggest-name]');
@@ -2226,7 +2379,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Selector de ejercicio de la gráfica de 1RM
-    document.getElementById('chartExerciseSelect')?.addEventListener('change', () => {
+    document.getElementById('chartExerciseSelect')?.addEventListener('change', (e) => {
+        e.target.dataset.chosen = e.target.value; // Elección del usuario: se respeta al refrescar
+        UI.renderProgressChart(state.gymData);
+    });
+    document.getElementById('chartMuscleSelect')?.addEventListener('change', () => {
+        UI.populateExerciseSelect(state.gymData);
         UI.renderProgressChart(state.gymData);
     });
 
@@ -2237,6 +2395,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnCancelSetPassword')?.addEventListener('click', closePasswordModal);
     document.getElementById('btnChangePassword')?.addEventListener('click', () => openPasswordModal(true));
     document.getElementById('changeEmailForm')?.addEventListener('submit', handleChangeEmail);
+    document.getElementById('btnOpenDeleteAccount')?.addEventListener('click', openDeleteAccount);
+    document.getElementById('btnCancelDeleteAccount')?.addEventListener('click', closeDeleteAccount);
+    document.getElementById('deleteAccountForm')?.addEventListener('submit', handleDeleteAccount);
     document.getElementById('addExerciseForm')?.addEventListener('submit', handleAddSubmit);
     document.getElementById('addRoutineForm')?.addEventListener('submit', handleAddRoutine);
 

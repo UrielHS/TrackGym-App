@@ -74,6 +74,17 @@
             const uid = session?.user.id;
             const admin = db.admins.includes(uid);
             if (name === 'is_admin') return { data: admin, error: null };
+            if (name === 'delete_my_account') {
+                if (!uid) return { data: null, error: { message: 'Necesitas iniciar sesión' } };
+                for (const t of ['profiles', 'gym_sessions', 'gym_routines', 'workout_logs', 'feedback']) {
+                    db[t] = db[t].filter(r => (r.user_id ?? r.id) !== uid);
+                }
+                window.__mockDb = db;
+                db.admins = db.admins.filter(a => a !== uid);
+                users.splice(users.findIndex(u => u.id === uid), 1);
+                persist();
+                return { data: null, error: null };
+            }
             if (name === 'track_event') { db.usage.push([uid, args.p_event]); persist(); return { data: null, error: null }; }
             if (!admin) return { data: null, error: { message: 'Acceso restringido' } };
             if (name === 'admin_usage') {

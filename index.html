@@ -126,6 +126,10 @@
                     <i class="ph ph-chat-circle-text text-2xl md:mr-3 md:text-xl mb-1 md:mb-0"></i>
                     <span class="text-xs md:text-base font-semibold">Buzón</span>
                 </button>
+                <a href="/docs/guia/" target="_blank" rel="noopener" class="w-full flex flex-col md:flex-row items-center md:justify-start p-3 md:mb-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors">
+                    <i class="ph ph-book-open text-2xl md:mr-3 md:text-xl mb-1 md:mb-0"></i>
+                    <span class="text-xs md:text-base font-semibold">Guía de uso</span>
+                </a>
                 <div data-admin-only class="hidden">
                 <button onclick="switchTab('admin')" class="nav-btn w-full flex flex-col md:flex-row items-center md:justify-start p-3 md:mb-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-colors" data-target="admin">
                     <i class="ph ph-shield-check text-2xl md:mr-3 md:text-xl mb-1 md:mb-0"></i>
@@ -248,8 +252,26 @@
                     <button type="submit" id="btnSignupSubmit" class="w-full bg-accent hover:bg-accent-600 text-darker font-bold py-3 rounded-xl transition-all shadow-lg shadow-accent/20 flex items-center justify-center">
                         <i class="ph ph-user-plus mr-2"></i> Crear Cuenta
                     </button>
+                    <p class="text-xs text-gray-400 text-center">Al crear tu cuenta aceptas el <a href="/privacidad" target="_blank" rel="noopener" class="text-primary underline">aviso de privacidad</a>.</p>
                 </form>
+                <p class="text-xs text-gray-500 text-center mt-5"><a href="/docs/guia/" target="_blank" rel="noopener" class="hover:text-white">¿Primera vez? Lee la guía de uso</a> · <a href="/privacidad" target="_blank" rel="noopener" class="hover:text-white">Privacidad</a></p>
             </div>
+        </div>
+
+        <!-- Eliminar cuenta -->
+        <div id="deleteAccountModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black bg-opacity-75 p-4">
+            <form id="deleteAccountForm" class="bg-card border border-danger/40 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+                <h3 class="text-xl font-bold text-danger flex items-center"><i class="ph ph-warning-octagon mr-2"></i> Eliminar tu cuenta</h3>
+                <p class="text-sm text-gray-300">Se borran al momento y para siempre tu cuenta, todos tus entrenamientos, tu rutina y tus mensajes del buzón. No se puede deshacer.</p>
+                <button type="button" onclick="exportExcel()" class="w-full flex items-center justify-center py-2.5 bg-darker hover:bg-gray-800 border border-gray-700 rounded-lg text-white text-sm font-semibold"><i class="ph ph-download-simple mr-2"></i> Descargar mi historial antes</button>
+                <div id="deleteAccountError" role="alert" class="hidden p-3 bg-danger/10 border border-danger/40 text-danger text-sm rounded-xl"></div>
+                <div><label for="deleteAccountPassword" class="block text-sm text-gray-400 mb-1">Tu contraseña</label><input type="password" id="deleteAccountPassword" required autocomplete="current-password" class="w-full bg-darker border border-gray-700 rounded-xl p-3 text-white text-sm outline-none focus:border-danger"></div>
+                <div><label for="deleteAccountConfirm" class="block text-sm text-gray-400 mb-1">Escribe <b class="text-white">ELIMINAR</b> para confirmar</label><input type="text" id="deleteAccountConfirm" required autocomplete="off" autocapitalize="characters" class="w-full bg-darker border border-gray-700 rounded-xl p-3 text-white text-sm outline-none focus:border-danger"></div>
+                <div class="flex gap-3">
+                    <button type="button" id="btnCancelDeleteAccount" class="flex-1 py-3 rounded-xl text-gray-300 hover:text-white font-semibold border border-gray-700">Cancelar</button>
+                    <button type="submit" id="btnDeleteAccount" class="flex-1 bg-danger hover:opacity-90 text-white font-bold py-3 rounded-xl">Eliminar cuenta</button>
+                </div>
+            </form>
         </div>
 
         <!-- Crear contraseña (invitación o recuperación) -->
@@ -381,9 +403,10 @@
                 <div class="glass-card rounded-2xl p-4 md:p-6 shadow-xl flex flex-col">
                     <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-2">
                         <h3 class="text-lg font-semibold flex items-center"><i class="ph ph-trend-up text-primary mr-2"></i> Fuerza Estimada (1RM)</h3>
-                        <select id="chartExerciseSelect" class="mt-2 md:mt-0 bg-darker border border-gray-700 text-white rounded-lg p-2 text-sm outline-none focus:border-primary max-w-xs w-full md:w-auto">
-                            <!-- Se llenará dinámicamente -->
-                        </select>
+                        <div class="mt-2 md:mt-0 flex flex-col sm:flex-row gap-2 w-full md:w-auto">
+                            <select id="chartMuscleSelect" aria-label="Filtrar ejercicios por músculo" class="bg-darker border border-gray-700 text-white rounded-lg p-2 text-sm outline-none focus:border-primary w-full sm:w-44"></select>
+                            <select id="chartExerciseSelect" aria-label="Ejercicio de la gráfica" class="bg-darker border border-gray-700 text-white rounded-lg p-2 text-sm outline-none focus:border-primary w-full sm:w-64"></select>
+                        </div>
                     </div>
                     <p class="text-xs text-gray-400 mb-4">Basado en la fórmula oficial Epley: Peso × (1 + Reps / 30).</p>
                     <div class="w-full h-64 relative flex-1">
@@ -681,6 +704,7 @@
 
             <div class="md:hidden grid gap-3 mb-6">
                 <button onclick="switchTab('feedback')" class="flex items-center p-4 glass-card rounded-xl text-white font-semibold"><i class="ph ph-chat-circle-text text-primary text-xl mr-3"></i> Buzón de sugerencias</button>
+                <a href="/docs/guia/" target="_blank" rel="noopener" class="flex items-center p-4 glass-card rounded-xl text-white font-semibold"><i class="ph ph-book-open text-primary text-xl mr-3"></i> Guía de uso</a>
                 <div data-admin-only class="hidden">
                     <button onclick="switchTab('admin')" class="w-full flex items-center p-4 glass-card rounded-xl text-white font-semibold"><i class="ph ph-shield-check text-primary text-xl mr-3"></i> Superadmin</button>
                 </div>
@@ -728,12 +752,25 @@
                     <div id="exerciseReview"></div>
                 </div>
 
+                <!-- Ayuda y privacidad -->
+                <div class="glass-card rounded-2xl p-6 shadow-xl border border-gray-800">
+                    <h3 class="text-xl font-bold mb-4 flex items-center"><i class="ph ph-book-open text-primary mr-2"></i> Ayuda y privacidad</h3>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                        <a href="/docs/guia/" target="_blank" rel="noopener" class="flex items-center justify-center py-3 bg-darker hover:bg-gray-800 border border-gray-700 rounded-lg text-white font-semibold transition-colors"><i class="ph ph-book-open mr-2 text-lg"></i> Guía de uso</a>
+                        <a href="/docs/guia/Guia-de-usuario-Ferro.pdf" target="_blank" rel="noopener" class="flex items-center justify-center py-3 bg-darker hover:bg-gray-800 border border-gray-700 rounded-lg text-white font-semibold transition-colors"><i class="ph ph-file-pdf mr-2 text-lg"></i> Guía en PDF</a>
+                        <a href="/privacidad" target="_blank" rel="noopener" class="flex items-center justify-center py-3 bg-darker hover:bg-gray-800 border border-gray-700 rounded-lg text-white font-semibold transition-colors"><i class="ph ph-shield-check mr-2 text-lg"></i> Aviso de privacidad</a>
+                    </div>
+                </div>
+
                 <!-- Zona de Peligro -->
                 <div class="glass-card rounded-2xl p-6 shadow-xl border border-danger/30">
                     <h3 class="text-xl font-bold mb-1 flex items-center text-danger"><i class="ph ph-warning-octagon mr-2"></i> Zona de Peligro</h3>
                     <p class="text-sm text-gray-500 mb-6">Estas acciones borran los registros exclusivamente de tu cuenta actual. Descarga un respaldo antes de continuar.</p>
                     <button onclick="deleteAllRecords()" class="w-full flex items-center justify-center py-3 bg-danger/10 hover:bg-danger/20 border border-danger/40 rounded-lg text-danger font-semibold transition-colors">
                         <i class="ph ph-trash mr-2 text-lg"></i> Eliminar Mis Registros
+                    </button>
+                    <button type="button" id="btnOpenDeleteAccount" class="hidden mt-3 w-full flex items-center justify-center py-3 bg-transparent hover:bg-danger/10 border border-danger/40 rounded-lg text-danger font-semibold transition-colors">
+                        <i class="ph ph-user-minus mr-2 text-lg"></i> Eliminar mi cuenta
                     </button>
                 </div>
             </div>
