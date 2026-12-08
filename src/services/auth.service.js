@@ -61,6 +61,20 @@ export class AuthService {
         if (error) throw this.formatAuthError(error);
     }
 
+    /**
+     * Cambiar el correo de la cuenta. Si Supabase pide confirmación, el cambio no se aplica
+     * hasta abrir el enlace del correo: devuelve `pending: true` en ese caso.
+     * @param {string} email
+     */
+    static async changeEmail(email) {
+        const supabase = await getSupabase();
+        const next = email.trim().toLowerCase();
+        const { data, error } = await supabase.auth.updateUser({ email: next }, { emailRedirectTo: `${window.location.origin}/` });
+        if (error) throw this.formatAuthError(error);
+        const user = data?.user || null;
+        return { user, pending: (user?.email || '').toLowerCase() !== next };
+    }
+
     /** Envía el enlace para crear una contraseña nueva (vuelve a la app con type=recovery). */
     static async requestPasswordReset(email) {
         const supabase = await getSupabase();
@@ -162,7 +176,7 @@ export class AuthService {
         if (msg.includes('invalid login credentials') || msg.includes('invalid_grant')) {
             return new Error('Credenciales incorrectas. Verifica tu correo y contraseña.');
         }
-        if (msg.includes('user already registered') || msg.includes('email already')) {
+        if (msg.includes('user already registered') || msg.includes('email already') || msg.includes('already been registered') || msg.includes('email_exists')) {
             return new Error('Este correo electrónico ya está registrado.');
         }
         if (msg.includes('password should be at least') || msg.includes('weak_password')) {
@@ -173,6 +187,12 @@ export class AuthService {
         }
         if (msg.includes('not authorized') || msg.includes('error sending')) {
             return new Error('Por ahora no podemos enviar correos. Pide ayuda al administrador de Ferro.');
+        }
+        if (msg.includes('same as the old') || msg.includes('should be different')) {
+            return new Error('Elige una contraseña distinta a la actual.');
+        }
+        if (msg.includes('unable to validate email') || msg.includes('invalid format') || msg.includes('email_address_invalid')) {
+            return new Error('Ese correo no es válido.');
         }
         if (msg.includes('rate limit')) {
             return new Error('Demasiados intentos. Espera unos momentos antes de reintentar.');

@@ -54,6 +54,13 @@ La prueba E2E sustituye el CDN de supabase-js por un cliente en memoria (`tests/
 
 El rol vive en `app_admins`, sin escritura desde la app. El superadmin ve correo, actividad y conteos; no pesos ni notas.
 
+### Cambiar correo y contraseña
+
+En **Ajustes → Tu cuenta** cada usuario puede cambiar su correo y su contraseña. Ejecuta una vez [`supabase/correo_perfil.sql`](supabase/correo_perfil.sql) para que el perfil guarde el correo nuevo.
+
+- Con **Confirm email** apagado, el correo cambia al momento.
+- Con **Confirm email** encendido, Supabase manda un enlace al correo nuevo y el cambio se aplica al abrirlo. Si además está activo **Secure email change**, también pide confirmar desde el correo anterior.
+
 ## Vercel
 
 1. Importa el repositorio en Vercel.

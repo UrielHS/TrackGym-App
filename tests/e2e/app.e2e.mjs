@@ -560,6 +560,42 @@ await step('Invitación por correo: pide crear contraseña y la guarda', async (
     assert(!(await visible('#setPasswordModal')), 'Se pide de nuevo sin enlace');
 });
 
+await step('Cuenta: cambiar correo y contraseña desde Ajustes', async () => {
+    await tab('settings');
+    assert(await visible('#accountCard'), 'No se ve la tarjeta de cuenta');
+    const before = await text('#accountEmail');
+    await typeInto('#newEmail', before);
+    await page.click('#btnChangeEmail');
+    await wait(200);
+    assert((await text('#changeEmailMessage')).includes('ya es tu correo'), 'Aceptó el mismo correo');
+    await typeInto('#newEmail', 'otra@test.com');
+    await page.click('#btnChangeEmail');
+    await wait(300);
+    assert((await text('#changeEmailMessage')).includes('ya está registrado'), 'Sin error de correo repetido: ' + (await text('#changeEmailMessage')));
+    await typeInto('#newEmail', 'Nuevo@Test.com');
+    await page.click('#btnChangeEmail');
+    await wait(400);
+    assert((await text('#accountEmail')) === 'nuevo@test.com', 'No cambió en Ajustes: ' + (await text('#accountEmail')));
+    assert((await text('#navUserSection')).includes('nuevo@test.com'), 'No cambió en el menú');
+    assert((await page.evaluate(() => window.__mockEmailRedirect)) === BASE, 'Redirección del enlace');
+    await page.click('#btnChangePassword');
+    assert(await page.$('#setPasswordModal:not(.hidden)'), 'No abrió el cambio de contraseña');
+    assert((await text('#setPasswordTitle')) === 'Cambia tu contraseña', 'Título del modal');
+    await page.click('#btnCancelSetPassword');
+    assert(await page.$('#setPasswordModal.hidden'), 'No se pudo cancelar');
+    await page.click('#btnChangePassword');
+    await typeInto('#newPassword', 'cambio99');
+    await typeInto('#newPasswordConfirm', 'cambio99');
+    await page.click('#btnSetPassword');
+    await page.waitForSelector('#setPasswordModal.hidden', { timeout: 5000 });
+    const me = await page.evaluate(() => JSON.parse(sessionStorage.getItem('__mock')).users.find(u => u.email === 'nuevo@test.com'));
+    assert(me?.password === 'cambio99', 'No se guardó la contraseña nueva');
+    await page.goto('about:blank');
+    await page.goto(BASE, { waitUntil: 'networkidle2' });
+    await page.waitForSelector('#btnNavbarSignOut', { timeout: 8000 });
+    assert((await text('#navUserSection')).includes('nuevo@test.com'), 'El correo nuevo no sobrevivió a recargar');
+});
+
 await step('Borrar todos los registros', async () => {
     await page.evaluate(() => window.deleteAllRecords());
     await wait(300);

@@ -172,6 +172,84 @@ try {
 const emailLink = new URLSearchParams(window.location.hash.slice(1));
 let mustSetPassword = emailLink.has('access_token') && ['invite', 'recovery'].includes(emailLink.get('type'));
 
+/** Aviso tras abrir el enlace de cambio de correo (Supabase lo manda al correo nuevo y, a veces, también al anterior). */
+function showEmailChangeResult() {
+    const message = (emailLink.get('message') || '').toLowerCase();
+    if (message.includes('other email')) {
+        UI.showToast('Enlace aceptado. Falta abrir el que llegó a tu otro correo.', 'success');
+        history.replaceState(null, '', window.location.pathname);
+    } else if (emailLink.get('type') === 'email_change') {
+        UI.showToast('Listo, tu correo quedó cambiado.', 'success');
+    }
+}
+
+function openPasswordModal(voluntary) {
+    document.getElementById('setPasswordTitle').textContent = voluntary ? 'Cambia tu contraseña' : 'Crea tu contraseña';
+    document.getElementById('btnCancelSetPassword').classList.toggle('hidden', !voluntary);
+    document.getElementById('setPasswordError').classList.add('hidden');
+    document.getElementById('setPasswordModal').classList.remove('hidden');
+    document.getElementById('newPassword').focus();
+}
+
+function closePasswordModal() {
+    document.getElementById('setPasswordForm')?.reset();
+    document.getElementById('setPasswordModal')?.classList.add('hidden');
+}
+
+function renderAccount() {
+    const card = document.getElementById('accountCard');
+    if (!card) return;
+    const user = state.currentUser;
+    card.classList.toggle('hidden', !user);
+    document.getElementById('accountEmail').textContent = user?.email || '';
+    const pending = user?.new_email;
+    const box = document.getElementById('changeEmailMessage');
+    if (pending && box.classList.contains('hidden')) {
+        showAccountMessage(`Cambio pendiente a ${pending}: abre el enlace que te enviamos para confirmarlo.`, 'info');
+    } else if (!user) {
+        box.classList.add('hidden');
+    }
+}
+
+function showAccountMessage(text, kind) {
+    const box = document.getElementById('changeEmailMessage');
+    const styles = {
+        error: 'bg-danger/10 border border-danger/40 text-danger',
+        success: 'bg-primary/10 border border-primary/40 text-primary',
+        info: 'bg-darker border border-gray-700 text-gray-300'
+    };
+    box.className = `text-sm rounded-lg p-3 ${styles[kind] || styles.info}`;
+    box.textContent = text;
+}
+
+async function handleChangeEmail(e) {
+    e.preventDefault();
+    const input = document.getElementById('newEmail');
+    const email = input.value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showAccountMessage('Escribe un correo válido.', 'error');
+    if (email === (state.currentUser?.email || '').toLowerCase()) return showAccountMessage('Ese ya es tu correo actual.', 'error');
+    if (!confirm(`Tu cuenta pasará a usar ${email} para entrar. ¿Continuar?`)) return;
+    const btn = document.getElementById('btnChangeEmail');
+    btn.disabled = true;
+    try {
+        const { user, pending } = await AuthService.changeEmail(email);
+        if (user) state.currentUser = user;
+        input.value = '';
+        if (pending) {
+            showAccountMessage(`Te enviamos un enlace a ${email}. El cambio se aplica cuando lo abras; mientras tanto sigues entrando con tu correo actual.`, 'info');
+        } else {
+            showAccountMessage(`Listo. Desde ahora entras con ${email}.`, 'success');
+            if (state.currentProfile) state.currentProfile.email = email;
+        }
+        UI.renderAuthNavbar(state.currentUser, state.currentProfile);
+        renderAccount();
+    } catch (err) {
+        showAccountMessage(err.message, 'error');
+    } finally {
+        btn.disabled = false;
+    }
+}
+
 async function handleSetPassword(e) {
     e.preventDefault();
     const box = document.getElementById('setPasswordError');
@@ -185,8 +263,7 @@ async function handleSetPassword(e) {
     try {
         await AuthService.setPassword(password);
         mustSetPassword = false;
-        e.target.reset();
-        document.getElementById('setPasswordModal').classList.add('hidden');
+        closePasswordModal();
         UI.showToast('Contraseña guardada. Ya puedes usarla para entrar.', 'success');
     } catch (err) {
         fail(err.message);
@@ -235,6 +312,10 @@ async function handleAuthChange(event, session) {
     // TOKEN_REFRESHED y los SIGNED_IN repetidos (al volver a la pestaña) no deben recargar todo
     if (state.currentUser?.id === session.user.id && state.dataLoaded) {
         state.currentUser = session.user;
+        if (event === 'USER_UPDATED') {
+            UI.renderAuthNavbar(state.currentUser, state.currentProfile);
+            renderAccount();
+        }
         return;
     }
     await handleSignedIn(session.user);
@@ -252,8 +333,10 @@ async function handleSignedIn(user) {
         restoreUnsynced(user.id);
         state.currentProfile = await AuthService.getUserProfile(user.id);
         UI.renderAuthNavbar(state.currentUser, state.currentProfile);
+        renderAccount();
         closeAuthModal();
-        if (mustSetPassword) document.getElementById('setPasswordModal')?.classList.remove('hidden');
+        if (mustSetPassword) openPasswordModal(false);
+        showEmailChangeResult();
         AdminService.isAdmin().then(ok => {
             if (state.currentUser?.id !== user.id) return;
             setAdmin(ok);
@@ -286,7 +369,8 @@ function handleUserLoggedOut() {
     state.reviewSelected.clear();
     state.reviewUndo = null;
     mustSetPassword = false;
-    document.getElementById('setPasswordModal')?.classList.add('hidden');
+    closePasswordModal();
+    renderAccount();
     resetMuscleChoice();
     setAdmin(false);
     ['adminStats', 'adminUsers', 'adminUsage', 'adminFeedback', 'feedbackList', 'exerciseReview'].forEach(id => {
@@ -2134,6 +2218,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('authLoginForm')?.addEventListener('submit', handleLoginSubmit);
     document.getElementById('authSignupForm')?.addEventListener('submit', handleSignupSubmit);
     document.getElementById('setPasswordForm')?.addEventListener('submit', handleSetPassword);
+    document.getElementById('btnCancelSetPassword')?.addEventListener('click', closePasswordModal);
+    document.getElementById('btnChangePassword')?.addEventListener('click', () => openPasswordModal(true));
+    document.getElementById('changeEmailForm')?.addEventListener('submit', handleChangeEmail);
     document.getElementById('addExerciseForm')?.addEventListener('submit', handleAddSubmit);
     document.getElementById('addRoutineForm')?.addEventListener('submit', handleAddRoutine);
 
