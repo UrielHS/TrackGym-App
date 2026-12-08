@@ -33,6 +33,11 @@ const state = {
     adminUsers: [],
     adminUsage: [],
     adminFilter: '',
+    adminUserLimit: 10,
+    adminTab: 'usuarios',
+    adminFeedback: [],
+    feedbackFilter: 'pendientes',
+    reviewLimit: 3,
     muscleTouched: false, // el usuario eligió el grupo a mano para el ejercicio actual
     reviewSelected: new Set(),
     reviewUndo: null,
@@ -426,6 +431,11 @@ function handleUserLoggedOut() {
     state.adminUsers = [];
     state.adminUsage = [];
     state.adminFilter = '';
+    state.adminUserLimit = 10;
+    state.adminTab = 'usuarios';
+    state.adminFeedback = [];
+    state.feedbackFilter = 'pendientes';
+    state.reviewLimit = 3;
     state.reviewSelected.clear();
     state.reviewUndo = null;
     mustSetPassword = false;
@@ -434,7 +444,7 @@ function handleUserLoggedOut() {
     renderAccount();
     resetMuscleChoice();
     setAdmin(false);
-    ['adminStats', 'adminUsers', 'adminUsage', 'adminFeedback', 'adminFilters', 'adminCount', 'feedbackList', 'exerciseReview'].forEach(id => {
+    ['adminStats', 'adminUsers', 'adminUsage', 'adminFeedback', 'adminFilters', 'adminCount', 'adminTabs', 'adminFeedbackFilters', 'feedbackList', 'exerciseReview'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = '';
     });
@@ -1513,7 +1523,8 @@ function renderExerciseReview() {
         findIssues(state.gymData, state.routineData).filter(i => !dismissed.has(i.id)),
         buildCatalog(state.gymData, state.routineData),
         state.reviewSelected,
-        Boolean(state.reviewUndo)
+        Boolean(state.reviewUndo),
+        state.reviewLimit
     );
 }
 
@@ -1600,6 +1611,11 @@ async function undoReview() {
 
 function handleReviewClick(e) {
     const box = e.target.closest('[data-review-keys]');
+    if (e.target.closest('[data-review-more]')) {
+        state.reviewLimit += 5;
+        renderExerciseReview();
+        return;
+    }
     if (e.target.closest('[data-review-undo]')) undoReview();
     else if (box && e.target.closest('[data-review-apply]')) {
         const name = sanitizeText(box.querySelector('.rv-name').value, 100);
@@ -1678,8 +1694,28 @@ function renderAdminUsers() {
     Panels.renderAdminUsers(users, {
         search: document.getElementById('adminSearch')?.value,
         status: state.adminFilter,
-        sort: document.getElementById('adminSort')?.value
+        sort: document.getElementById('adminSort')?.value,
+        limit: state.adminUserLimit
     });
+}
+
+function renderAdminFeedback() {
+    if (!state.isAdmin) return;
+    Panels.renderAdminFeedback(state.adminFeedback, state.adminUsers, state.feedbackFilter);
+    Panels.renderAdminTabs(state.adminTab, state.adminFeedback);
+}
+
+/** Usuarios, Buzón y Uso en pestañas: cada lista larga queda en su propio apartado. */
+function switchAdminTab(tab) {
+    state.adminTab = tab;
+    document.querySelectorAll('[data-admin-pane]').forEach(el => el.classList.toggle('hidden', el.dataset.adminPane !== tab));
+    Panels.renderAdminTabs(tab, state.adminFeedback);
+}
+
+/** Cambiar búsqueda, orden o filtro vuelve a la primera página. */
+function resetAdminUsers() {
+    state.adminUserLimit = 10;
+    renderAdminUsers();
 }
 
 async function loadAdmin() {
@@ -1689,8 +1725,10 @@ async function loadAdmin() {
         if (!state.isAdmin) return;
         state.adminUsers = users;
         state.adminUsage = usage;
+        state.adminFeedback = feedback;
         renderAdminUsers();
-        Panels.renderAdminFeedback(feedback, users);
+        renderAdminFeedback();
+        switchAdminTab(state.adminTab);
     } catch (err) {
         console.warn('Panel de superadmin no disponible', err);
         Panels.renderMessage('adminUsers', `No se pudo cargar el panel: ${err.message}`);
@@ -1705,7 +1743,8 @@ async function handleAdminFeedbackClick(e) {
     try {
         await FeedbackService.update(card.dataset.feedbackId, card.querySelector('.fb-status').value, card.querySelector('.fb-reply').value);
         UI.showToast('Historia actualizada', 'success');
-        Panels.renderAdminFeedback(await FeedbackService.fetch(), state.adminUsers);
+        state.adminFeedback = await FeedbackService.fetch();
+        renderAdminFeedback();
     } catch (err) {
         console.warn('No se pudo actualizar la historia', err);
         UI.showToast('No se pudo guardar el cambio', 'error');
@@ -2431,14 +2470,29 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('exerciseReview')?.addEventListener('click', handleReviewClick);
     document.getElementById('exerciseReview')?.addEventListener('change', handleReviewPick);
     document.getElementById('feedbackForm')?.addEventListener('submit', handleFeedbackSubmit);
-    document.getElementById('adminSearch')?.addEventListener('input', renderAdminUsers);
-    document.getElementById('adminSort')?.addEventListener('change', renderAdminUsers);
-    document.getElementById('adminShowAdmins')?.addEventListener('change', renderAdminUsers);
+    document.getElementById('adminSearch')?.addEventListener('input', resetAdminUsers);
+    document.getElementById('adminSort')?.addEventListener('change', resetAdminUsers);
+    document.getElementById('adminShowAdmins')?.addEventListener('change', resetAdminUsers);
     document.getElementById('adminFilters')?.addEventListener('click', (e) => {
         const chip = e.target.closest('[data-admin-filter]');
         if (!chip) return;
         state.adminFilter = chip.dataset.adminFilter;
+        resetAdminUsers();
+    });
+    document.getElementById('adminUsers')?.addEventListener('click', (e) => {
+        if (!e.target.closest('[data-admin-more]')) return;
+        state.adminUserLimit += 10;
         renderAdminUsers();
+    });
+    document.getElementById('adminTabs')?.addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-admin-tab]');
+        if (tab) switchAdminTab(tab.dataset.adminTab);
+    });
+    document.getElementById('adminFeedbackFilters')?.addEventListener('click', (e) => {
+        const f = e.target.closest('[data-feedback-filter]');
+        if (!f) return;
+        state.feedbackFilter = f.dataset.feedbackFilter;
+        renderAdminFeedback();
     });
     document.getElementById('adminFeedback')?.addEventListener('click', handleAdminFeedbackClick);
 

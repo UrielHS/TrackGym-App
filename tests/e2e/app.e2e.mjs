@@ -614,11 +614,37 @@ await step('Superadmin: ve usuarios, uso y responde el buzón', async () => {
     assert(list.indexOf('Atleta') < list.indexOf('Otra'), 'Orden por nombre: ' + list);
     await page.click('#adminUsers details summary');
     assert(await page.$('#adminUsers details[open]'), 'No se expande el detalle');
+    // Paginación: con 12 usuarios extra se ven 10 y un botón para el resto
+    await page.evaluate(() => {
+        window.__mockExtraUsers = Array.from({ length: 12 }, (_, i) => ({ id: 'extra-' + i, email: `extra${i}@test.com`, user_metadata: { display_name: 'Extra ' + i } }));
+    });
+    await tab('dashboard');
+    await tab('admin');
+    await wait(300);
+    assert((await page.$$eval('#adminUsers details', d => d.length)) === 10, 'Primera página: ' + (await page.$$eval('#adminUsers details', d => d.length)));
+    await page.click('#adminUsers [data-admin-more]');
+    await wait(100);
+    assert((await page.$$eval('#adminUsers details', d => d.length)) > 10, 'No cargó más usuarios');
+    await page.evaluate(() => { window.__mockExtraUsers = []; });
+    // Pestañas: el buzón y el uso no se mezclan con la lista de usuarios
+    assert(await page.$('[data-admin-pane="buzon"].hidden'), 'El buzón debía estar en su pestaña');
+    assert((await text('#adminTabs')).includes('Buzón'), 'Sin pestañas');
+    await page.click('[data-admin-tab="uso"]');
+    await wait(100);
+    assert(await visible('#adminUsage'), 'No se ve la pestaña Uso');
     assert((await text('#adminUsage')).includes('Guardar entrenamiento'), 'Sin uso: ' + (await text('#adminUsage')));
-    await page.select('#adminFeedback .fb-status', 'planeada');
+    assert(!(await visible('#adminUsers')), 'La lista de usuarios seguía visible');
+    await page.click('[data-admin-tab="buzon"]');
+    await wait(100);
+    assert((await text('#adminFeedbackFilters')).includes('Pendientes'), 'Sin filtros del buzón');
+    await page.select('#adminFeedback .fb-status', 'hecha');
     await typeInto('#adminFeedback .fb-reply', 'Va en la próxima versión');
     await page.click('#adminFeedback [data-save-feedback]');
     await wait(300);
+    assert((await text('#adminFeedback')).includes('No hay nada pendiente'), 'Lo hecho debía salir de Pendientes');
+    await page.click('[data-feedback-filter="hecha"]');
+    await wait(100);
+    assert((await page.$eval('#adminFeedback .fb-reply', el => el.value)) === 'Va en la próxima versión', 'No aparece en Hechas');
     await page.$eval('main', m => { m.scrollTop = 0; });
     await page.screenshot({ path: SHOTS + 'admin.png' });
     await page.setViewport({ width: 390, height: 844 });
@@ -632,7 +658,7 @@ await step('Superadmin: ve usuarios, uso y responde el buzón', async () => {
     await wait(200);
     await page.screenshot({ path: SHOTS + 'feedback-mobile.png' });
     const t = await text('#feedbackList');
-    assert(t.includes('Planeada') && t.includes('Va en la próxima versión'), 'El usuario no ve la respuesta: ' + t);
+    assert(t.includes('Hecha') && t.includes('Va en la próxima versión'), 'El usuario no ve la respuesta: ' + t);
     await page.setViewport({ width: 1280, height: 900 });
 });
 

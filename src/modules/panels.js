@@ -75,6 +75,26 @@ function trainingLine(u) {
     return `${m} · ${total} en total${u.last_session ? ` · último ${fmtDate(u.last_session)}` : ''}`;
 }
 
+/** Grupos del buzón: lo pendiente primero, que es lo que hay que atender. */
+const FEEDBACK_FILTERS = [
+    ['pendientes', 'Pendientes', s => ['nueva', 'en_revision', 'planeada'].includes(s.status)],
+    ['nueva', 'Nuevas', s => s.status === 'nueva'],
+    ['hecha', 'Hechas', s => s.status === 'hecha'],
+    ['descartada', 'Descartadas', s => s.status === 'descartada'],
+    ['todas', 'Todas', () => true]
+];
+
+const chip = (attr, value, label, n, active) => `
+    <button type="button" ${attr}="${value}" aria-pressed="${active}"
+        class="px-3 py-1.5 rounded-full border text-sm font-semibold transition-colors ${active ? 'bg-primary text-darker border-primary' : 'border-gray-700 text-gray-300 hover:border-gray-500'}">
+        ${escapeHTML(label)} <span class="${active ? 'text-darker/70' : 'text-gray-500'}">${n}</span>
+    </button>`;
+
+const moreButton = (attr, shown, total, step) => total > shown ? `
+    <button type="button" ${attr} class="w-full py-3 border border-gray-700 rounded-xl text-sm font-semibold text-gray-200 hover:bg-gray-800">
+        Ver ${Math.min(step, total - shown)} más <span class="text-gray-500 font-normal">(${shown} de ${total})</span>
+    </button>` : '';
+
 const badge = (text, css) => `<span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded border whitespace-nowrap ${css}">${escapeHTML(text)}</span>`;
 const empty = (text) => `<p class="text-sm text-gray-400 py-6 text-center">${escapeHTML(text)}</p>`;
 const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
@@ -124,14 +144,10 @@ export const Panels = {
      * @param {object[]} users  ya sin las cuentas de superadmin si así se eligió
      * @param {{search?: string, status?: string, sort?: string}} opts
      */
-    renderAdminUsers(users, { search = '', status = '', sort = 'actividad' } = {}) {
+    renderAdminUsers(users, { search = '', status = '', sort = 'actividad', limit = 10 } = {}) {
         const counts = users.reduce((acc, u) => { const id = userStatus(u).id; acc[id] = (acc[id] || 0) + 1; return acc; }, {});
         set('adminFilters', [['', 'Todos', users.length], ...STATUS_FILTERS.map(([id, label]) => [id, label, counts[id] || 0])]
-            .map(([id, label, n]) => `
-                <button type="button" data-admin-filter="${id}" aria-pressed="${id === status}"
-                    class="px-3 py-1.5 rounded-full border text-sm font-semibold transition-colors ${id === status ? 'bg-primary text-darker border-primary' : 'border-gray-700 text-gray-300 hover:border-gray-500'}">
-                    ${escapeHTML(label)} <span class="${id === status ? 'text-darker/70' : 'text-gray-500'}">${n}</span>
-                </button>`).join(''));
+            .map(([id, label, n]) => chip('data-admin-filter', id, label, n, id === status)).join(''));
 
         const q = search.toLowerCase().trim();
         const rows = users.filter(u => (!q || `${u.display_name || ''} ${u.email || ''}`.toLowerCase().includes(q))
@@ -139,7 +155,7 @@ export const Panels = {
         rows.sort(SORTS[sort] || SORTS.actividad);
         set('adminCount', rows.length === users.length ? `${users.length} ${users.length === 1 ? 'usuario' : 'usuarios'}` : `${rows.length} de ${users.length}`);
 
-        set('adminUsers', rows.length ? rows.map(u => {
+        set('adminUsers', rows.length ? rows.slice(0, limit).map(u => {
             const st = userStatus(u);
             const name = u.display_name || (u.email || '').split('@')[0] || 'Sin nombre';
             const fact = (label, value) => `<div><dt class="text-[11px] text-gray-500">${label}</dt><dd class="text-sm text-gray-100">${escapeHTML(String(value))}</dd></div>`;
@@ -172,10 +188,24 @@ export const Panels = {
                     ${fact('Mensajes al buzón', u.feedback_count || 0)}
                 </dl>
             </details>`;
-        }).join('') : empty(users.length ? 'Ningún usuario coincide con la búsqueda o el filtro.' : 'Todavía no hay usuarios (sin contar tus cuentas de superadmin).'));
+        }).join('') + moreButton('data-admin-more', Math.min(limit, rows.length), rows.length, 10) : empty(users.length ? 'Ningún usuario coincide con la búsqueda o el filtro.' : 'Todavía no hay usuarios (sin contar tus cuentas de superadmin).'));
     },
 
-    renderAdminFeedback(list, users) {
+    renderAdminTabs(active, feedback) {
+        const fresh = feedback.filter(s => s.status === 'nueva').length;
+        const tabs = [['usuarios', 'Usuarios', 'ph-users'], ['buzon', 'Buzón', 'ph-chat-circle-text'], ['uso', 'Uso', 'ph-chart-bar']];
+        set('adminTabs', tabs.map(([id, label, icon]) => `
+            <button type="button" role="tab" data-admin-tab="${id}" aria-selected="${id === active}"
+                class="flex-1 min-w-[6.5rem] flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold transition-colors ${id === active ? 'bg-gray-800 text-white' : 'text-gray-400 hover:text-white'}">
+                <i class="ph ${icon} text-lg"></i> ${label}
+                ${id === 'buzon' && fresh ? `<span class="bg-primary text-darker text-[11px] font-bold rounded-full px-1.5 min-w-[1.25rem]">${fresh}</span>` : ''}
+            </button>`).join(''));
+    },
+
+    renderAdminFeedback(list, users, filter = 'pendientes') {
+        const groups = FEEDBACK_FILTERS.map(([id, label, test]) => [id, label, list.filter(test)]);
+        set('adminFeedbackFilters', groups.map(([id, label, items]) => chip('data-feedback-filter', id, label, items.length, id === filter)).join(''));
+        list = (groups.find(([id]) => id === filter) || groups[0])[2];
         const who = new Map(users.map(u => [u.id, u.display_name || u.email]));
         set('adminFeedback', list.length ? list.map(s => `
             <article class="bg-darker border border-gray-800 rounded-xl p-4" data-feedback-id="${escapeHTML(s.id)}">
@@ -189,10 +219,10 @@ export const Panels = {
                     <input aria-label="Respuesta" maxlength="1000" class="fb-reply flex-1 min-w-0 bg-dark border border-gray-700 rounded-lg p-2.5 text-sm text-white" placeholder="Respuesta al usuario (opcional)" value="${escapeHTML(s.admin_reply || '')}">
                     <button type="button" data-save-feedback class="bg-primary hover:bg-primary-600 text-darker font-semibold rounded-lg px-4 py-2.5 text-sm">Guardar</button>
                 </div>
-            </article>`).join('') : empty('El buzón está vacío.'));
+            </article>`).join('') : empty(filter === 'pendientes' ? 'No hay nada pendiente en el buzón.' : 'No hay historias en este filtro.'));
     },
 
-    renderExerciseReview(issues, catalog, selected, canUndo) {
+    renderExerciseReview(issues, catalog, selected, canUndo, limit = 3) {
         const byKey = new Map(catalog.map(c => [c.key, c]));
         const options = (current) => [...new Set([...MUSCLE_GROUPS, ...(current ? [current] : [])])]
             .map(m => `<option value="${escapeHTML(m)}" ${m === current ? 'selected' : ''}>${escapeHTML(m)}</option>`).join('');
@@ -205,13 +235,13 @@ export const Panels = {
             </div>`;
         const primary = (text, attr) => `<button type="button" ${attr} class="bg-primary hover:bg-primary-600 text-darker font-semibold rounded-lg px-4 py-2.5 text-sm whitespace-nowrap">${text}</button>`;
 
-        const issuesHtml = issues.length ? issues.map(i => `
+        const issuesHtml = issues.length ? `<p class="text-sm text-gray-300">Encontré <b>${issues.length}</b> ${issues.length === 1 ? 'caso' : 'casos'} para revisar. Ve uno por uno; los demás no cambian.</p>` + issues.slice(0, limit).map(i => `
             <article class="bg-darker border border-gray-800 rounded-xl p-4" data-review-keys="${escapeHTML(JSON.stringify(i.keys))}" data-review-id="${escapeHTML(i.id)}">
                 <p class="text-xs font-semibold ${i.certain ? 'text-warning' : 'text-primary'} mb-2">${escapeHTML(i.reason)}</p>
                 <ul class="text-sm text-gray-100 space-y-1 break-words">${i.keys.map(k => `<li>${line(byKey.get(k))}</li>`).join('')}</ul>
                 ${form(i.name, i.muscle, primary(i.keys.length > 1 ? 'Unificar' : 'Corregir', 'data-review-apply')
                     + '<button type="button" data-review-dismiss class="text-gray-400 hover:text-white rounded-lg px-3 py-2.5 text-sm whitespace-nowrap">Está bien así</button>')}
-            </article>`).join('') : empty('No encontré nombres duplicados ni grupos contradictorios.');
+            </article>`).join('') + moreButton('data-review-more', Math.min(limit, issues.length), issues.length, 5) : empty('No encontré nombres duplicados ni grupos contradictorios.');
 
         const picked = catalog.filter(c => selected.has(c.key));
         const main = [...picked].sort((a, b) => b.count - a.count)[0];

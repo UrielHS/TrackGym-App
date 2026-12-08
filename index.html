@@ -823,6 +823,8 @@
                 <p class="text-gray-400">Quién entra, quién registra y qué partes se usan. No muestra pesos ni notas de nadie.</p>
             </header>
             <div id="adminStats" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-8"></div>
+            <div id="adminTabs" role="tablist" aria-label="Secciones del superadmin" class="flex gap-1 p-1 mb-6 bg-darker border border-gray-800 rounded-xl overflow-x-auto"></div>
+            <div data-admin-pane="usuarios">
             <div class="flex flex-wrap items-end justify-between gap-2 mb-3">
                 <h3 class="text-lg font-semibold">Usuarios <span id="adminCount" class="text-sm font-normal text-gray-400 ml-1"></span></h3>
                 <label class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer">
@@ -837,11 +839,16 @@
             </div>
             <div id="adminFilters" role="group" aria-label="Filtrar por estado" class="flex flex-wrap gap-2 mb-2"></div>
             <p class="text-xs text-gray-500 mb-4">Activo: entró en los últimos 7 días · En riesgo: 7 a 29 días sin entrar · Inactivo: 30 días o más. Toca un usuario para ver el detalle.</p>
-            <div id="adminUsers" class="space-y-3 mb-8"></div>
-            <h3 class="text-lg font-semibold mb-3">Uso por función (30 días)</h3>
-            <div id="adminUsage" class="glass-card rounded-xl px-4 py-2 mb-8"></div>
-            <h3 class="text-lg font-semibold mb-3">Buzón de usuarios</h3>
-            <div id="adminFeedback" class="space-y-3"></div>
+            <div id="adminUsers" class="space-y-3"></div>
+            </div>
+            <div data-admin-pane="buzon" class="hidden">
+                <div id="adminFeedbackFilters" role="group" aria-label="Filtrar el buzón por estado" class="flex flex-wrap gap-2 mb-4"></div>
+                <div id="adminFeedback" class="space-y-3"></div>
+            </div>
+            <div data-admin-pane="uso" class="hidden">
+                <p class="text-sm text-gray-400 mb-3">Cuántas veces se usó cada parte de la app en los últimos 30 días.</p>
+                <div id="adminUsage" class="glass-card rounded-xl px-4 py-2"></div>
+            </div>
         </section>
     </main>
 

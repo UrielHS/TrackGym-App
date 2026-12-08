@@ -93,7 +93,7 @@
                 return { data: Object.entries(by).map(([event, l]) => ({ event, total: l.length, users: new Set(l).size })), error: null };
             }
             const now = new Date().toISOString();
-            return { data: users.map(u => ({ id: u.id, email: u.email, display_name: u.user_metadata.display_name, is_admin: db.admins.includes(u.id), created_at: now, last_sign_in_at: now, last_activity_at: now, active_days_30: 1, sessions_total: db.gym_sessions.filter(s => s.user_id === u.id).length, sessions_30: 0, last_session: null, routine_exercises: 0, feedback_count: 0 })), error: null };
+            return { data: [...users, ...(window.__mockExtraUsers || [])].map(u => ({ id: u.id, email: u.email, display_name: u.user_metadata.display_name, is_admin: db.admins.includes(u.id), created_at: now, last_sign_in_at: now, last_activity_at: now, active_days_30: 1, sessions_total: db.gym_sessions.filter(s => s.user_id === u.id).length, sessions_30: 0, last_session: null, routine_exercises: 0, feedback_count: 0 })), error: null };
         },
         auth: {
             async signUp({ email, password, options }) {
