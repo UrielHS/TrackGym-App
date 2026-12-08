@@ -4,7 +4,7 @@ Registro de entrenamiento de fuerza: rutinas semanales, series y drop sets, cron
 
 Vanilla JS con ES Modules, Supabase (Auth + Postgres con Row Level Security) y despliegue estático en Vercel.
 
-- Guía de usuario: [`docs/guia/index.html`](docs/guia/index.html)
+- Guía de usuario: [`docs/guia/index.html`](docs/guia/index.html) (también en PDF: [`docs/guia/Guia-de-usuario-Ferro.pdf`](docs/guia/Guia-de-usuario-Ferro.pdf))
 - Propuesta de marca: [`docs/marca/index.html`](docs/marca/index.html)
 - Recursos de marca: [`assets/brand/`](assets/brand/)
 
@@ -34,6 +34,7 @@ npm run serve        # http://127.0.0.1:5173
 npm test             # pruebas unitarias
 npm run test:e2e     # recorre la app completa en Chrome (CHROME_PATH opcional)
 node tests/e2e/guide-screenshots.mjs   # regenera las capturas de la guía
+node tests/e2e/guide-pdf.mjs           # regenera el PDF de la guía
 ```
 
 La prueba E2E sustituye el CDN de supabase-js por un cliente en memoria (`tests/e2e/supabase-mock.js`), así que no toca tu base de datos.
